@@ -12,6 +12,7 @@ enum UserRole {
   USER
   ADMIN
   SHELTER
+  AUDITOR
 }
 
 enum UserStatus {
@@ -130,6 +131,46 @@ enum LogLevel {
   ERROR
 }
 
+enum PaymentPurpose {
+  DEPOSIT
+  FEE
+  TOPUP
+  REFUND
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentLineDirection {
+  DEBIT
+  CREDIT
+}
+
+enum PaymentLineType {
+  PRINCIPAL
+  FEE
+  TAX
+  PENALTY
+  REFUND
+}
+
+enum RefundStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum DocumentVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
 // ─── Models ──────────────────────────────────────────────
 
 model Session {
@@ -177,6 +218,10 @@ model User {
   // Set when the account is soft-deleted and its PII anonymised
   deletedAt DateTime? @map("deleted_at")
 
+  // Set when the user proves control of their email address. Gated actions
+  // (adoption, custody, messaging) require this to be non-null.
+  emailVerifiedAt DateTime? @map("email_verified_at")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -195,7 +240,11 @@ model User {
 
   dataExports DataExport[]
 
+  payments      Payment[]      @relation("UserPayments")
+  paymentQuotes PaymentQuote[] @relation("UserPaymentQuotes")
+
   @@index([status])
+  @@index([createdAt])
   @@map("users")
 }
 
@@ -210,6 +259,20 @@ model PasswordResetToken {
 
   @@index([userId])
   @@map("password_reset_tokens")
+}
+
+// Single-use token emailed to a user to prove ownership of their address.
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique @map("token_hash")
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at")
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("email_verification_tokens")
 }
 
 model Pet {
@@ -237,6 +300,9 @@ model Pet {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  archivedAt    DateTime? @map("archived_at")
+  archiveReason String?   @map("archive_reason")
+
   adoptions Adoption[]
   custodies Custody[]
 
@@ -244,6 +310,7 @@ model Pet {
   @@index([status])
   @@index([currentOwnerId])
   @@index([latitude, longitude])
+  @@index([archivedAt])
   @@map("pets")
 }
 
@@ -293,6 +360,8 @@ model Custody {
   escrowId String? @unique @map("escrow_id")
   escrow   Escrow? @relation(fields: [escrowId], references: [id])
 
+  payments Payment[]
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -322,6 +391,7 @@ model Escrow {
 
   adoption Adoption?
   custody  Custody?
+  payments Payment[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -340,6 +410,15 @@ model AppLog {
   createdAt DateTime @default(now())
 
   @@map("app_logs")
+}
+
+model ProjectionCheckpoint {
+  id          String   @id @default(uuid())
+  projection  String   @unique
+  lastPosition String
+  updatedAt   DateTime @updatedAt
+
+  @@index([projection])
 }
 
 model EventLog {
@@ -386,6 +465,7 @@ model Document {
   uploadedBy User     @relation(fields: [uploadedById], references: [id])
   adoption   Adoption @relation(fields: [adoptionId], references: [id])
 
+  @@index([verificationStatus])
   @@map("documents")
 }
 
@@ -446,4 +526,137 @@ model DataExport {
   @@index([status])
   @@index([createdAt])
   @@map("data_exports")
+}
+
+// ─── Payments (Epic P) ───────────────────────────────────
+//
+// All monetary amounts are stored as integer minor units (BigInt) to keep
+// money arithmetic exact — floating point is never used for money.
+
+model PaymentQuote {
+  id       String         @id @default(uuid())
+  userId   String         @map("user_id")
+  user     User           @relation("UserPaymentQuotes", fields: [userId], references: [id])
+  purpose  PaymentPurpose
+  currency String         @default("XLM")
+
+  amountMinor BigInt @map("amount_minor")
+  feeRateBps  Int    @map("fee_rate_bps")
+  feeMinor    BigInt @map("fee_minor")
+  totalMinor  BigInt @map("total_minor")
+
+  escrowId   String? @map("escrow_id")
+  custodyId  String? @map("custody_id")
+  adoptionId String? @map("adoption_id")
+
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("payment_quotes")
+}
+
+model Payment {
+  id      String         @id @default(uuid())
+  userId  String         @map("user_id")
+  user    User           @relation("UserPayments", fields: [userId], references: [id])
+  purpose PaymentPurpose
+
+  amountMinor BigInt        @map("amount_minor")
+  currency    String        @default("XLM")
+  status      PaymentStatus @default(PENDING)
+
+  // Rate snapshot captured at quote time so later fee changes never
+  // retroactively alter a payment.
+  feeRateBps Int    @map("fee_rate_bps")
+  feeMinor   BigInt @map("fee_minor")
+
+  refundedAmountMinor    BigInt    @default(0) @map("refunded_amount_minor")
+  settlementRefundMinor  BigInt?   @map("settlement_refund_minor")
+  settlementPenaltyMinor BigInt?   @map("settlement_penalty_minor")
+  settlementFeeMinor     BigInt?   @map("settlement_fee_minor")
+  settledAt              DateTime? @map("settled_at")
+
+  escrowId   String?   @map("escrow_id")
+  escrow     Escrow?   @relation(fields: [escrowId], references: [id])
+  custodyId  String?   @map("custody_id")
+  custody    Custody?  @relation(fields: [custodyId], references: [id])
+  adoptionId String?   @map("adoption_id")
+  adoption   Adoption? @relation(fields: [adoptionId], references: [id])
+
+  externalRef String?   @unique @map("external_ref")
+  txHash      String?   @map("tx_hash")
+  paidAt      DateTime? @map("paid_at")
+
+  lines   PaymentLine[]
+  refunds Refund[]
+  receipt Receipt?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([escrowId])
+  @@index([custodyId])
+  @@index([adoptionId])
+  @@map("payments")
+}
+
+// Double-entry-style ledger lines. Every posting must balance:
+// sum(DEBIT) == sum(CREDIT) == Payment.amountMinor.
+model PaymentLine {
+  id        String  @id @default(uuid())
+  paymentId String  @map("payment_id")
+  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  account     String
+  direction   PaymentLineDirection
+  type        PaymentLineType
+  amountMinor BigInt               @map("amount_minor")
+  currency    String
+  description String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([paymentId])
+  @@map("payment_lines")
+}
+
+model Refund {
+  id        String  @id @default(uuid())
+  paymentId String  @map("payment_id")
+  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  amountMinor BigInt       @map("amount_minor")
+  currency    String
+  status      RefundStatus @default(PENDING)
+  reason      String?
+
+  externalRef String? @unique @map("external_ref")
+  txHash      String? @map("tx_hash")
+  createdById String? @map("created_by_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([paymentId])
+  @@map("refunds")
+}
+
+model Receipt {
+  id        String  @id @default(uuid())
+  paymentId String  @unique @map("payment_id")
+  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  receiptNumber    BigInt @unique @map("receipt_number")
+  verificationCode String @unique @map("verification_code")
+  filePath         String @map("file_path")
+  contentHash      String @map("content_hash")
+
+  issuedAt  DateTime @default(now()) @map("issued_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("receipts")
 }

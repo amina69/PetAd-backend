@@ -17,12 +17,22 @@ export class DocumentsService {
     private readonly uploadService: UploadService,
   ) {}
 
-  /**
-   * Loads a single document.
-   * Resource-level authorization is enforced by PoliciesGuard before this runs.
-   *
-   * @throws NotFoundException if the document does not exist
-   */
+  async findAll(status?: string) {
+    const where: any = {};
+    if (status) {
+      where.status = status;
+    }
+    return this.prisma.document.findMany({
+      where,
+      include: {
+        adoption: {
+          select: { id: true, petId: true, adopterId: true, ownerId: true },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
   async findOne(documentId: string) {
     const document = await this.prisma.document.findUnique({
       where: { id: documentId },
@@ -40,6 +50,62 @@ export class DocumentsService {
     return document;
   }
 
+  async verifyDocument(documentId: string, adminId: string) {
+    const doc = await this.prisma.document.findUnique({
+      where: { id: documentId },
+      include: { adoption: true },
+    });
+
+    if (!doc) {
+      throw new NotFoundException('Document not found');
+    }
+
+    const updated = await this.prisma.document.update({
+      where: { id: documentId },
+      data: { status: 'VERIFIED' } as any,
+    });
+
+    await this.eventsService.logEvent({
+      entityType: 'ADOPTION' as any,
+      entityId: doc.adoptionId,
+      eventType: 'DOCUMENT_VERIFIED' as any,
+      actorId: adminId,
+      payload: { documentId, verifiedBy: adminId, action: 'DOCUMENT_VERIFIED' },
+    });
+
+    return updated;
+  }
+
+  async rejectDocument(documentId: string, adminId: string, reason: string) {
+    if (!reason || !reason.trim()) {
+      throw new BadRequestException('Rejection reason is required');
+    }
+
+    const doc = await this.prisma.document.findUnique({
+      where: { id: documentId },
+      include: { adoption: true },
+    });
+
+    if (!doc) {
+      throw new NotFoundException('Document not found');
+    }
+
+    const updated = await this.prisma.document.update({
+      where: { id: documentId },
+      data: { status: 'REJECTED', rejectionReason: reason } as any,
+    });
+
+    await this.eventsService.logEvent({
+      entityType: 'ADOPTION' as any,
+      entityId: doc.adoptionId,
+      eventType: 'DOCUMENT_REJECTED' as any,
+      actorId: adminId,
+      payload: { documentId, reason, rejectedBy: adminId, action: 'DOCUMENT_REJECTED' },
+    });
+
+    return updated;
+  }
+
   async uploadDocuments(
     adoptionId: string,
     userId: string,
@@ -52,6 +118,7 @@ export class DocumentsService {
 
     const adoption = await this.prisma.adoption.findUnique({
       where: { id: adoptionId },
+      include: { documents: true },
     });
 
     if (!adoption) {
@@ -101,17 +168,22 @@ export class DocumentsService {
       });
     }
 
-    const createdDocuments = await this.prisma.$transaction(
-      uploadedResults.map((doc) =>
-        this.prisma.document.create({
+    const createdDocuments = await this.prisma.$transaction(async (tx) => {
+      const docs: any[] = [];
+      for (const docData of uploadedResults) {
+        const newDoc = await tx.document.create({
           data: {
-            ...doc,
+            ...docData,
             uploadedById: userId,
             adoptionId,
-          },
-        }),
-      ),
-    );
+            status: 'PENDING',
+            version: newVersion,
+          } as any,
+        });
+        docs.push(newDoc);
+      }
+      return docs;
+    });
 
     return {
       message: 'Documents uploaded successfully',

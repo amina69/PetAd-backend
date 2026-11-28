@@ -29,6 +29,8 @@ import { FilterAdoptionsDto } from './dto/filter-adoptions.dto';
 import { CurrentUser as GetUser } from '../auth/decorators/current-user.decorator';
 import { RejectAdoptionDto } from './dto/reject-adoption.dto';
 import { CheckPolicy } from '../common/policies/check-policy.decorator';
+import { RequireVerifiedEmail } from '../auth/decorators/require-verified-email.decorator';
+import { RequireVerifiedEmailGuard } from '../auth/guards/require-verified-email.guard';
 import { PolicyAction, PolicySubject } from '../common/policies/policy.types';
 
 interface AuthRequest extends Request {
@@ -50,6 +52,8 @@ export class AdoptionController {
    * Fires ADOPTION_REQUESTED event on success.
    */
   @Post('requests')
+  @UseGuards(RequireVerifiedEmailGuard)
+  @RequireVerifiedEmail()
   @HttpCode(HttpStatus.CREATED)
   requestAdoption(@Req() req: AuthRequest, @Body() dto: CreateAdoptionDto) {
     return this.adoptionService.requestAdoption(
