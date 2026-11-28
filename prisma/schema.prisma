@@ -121,44 +121,29 @@ enum LogLevel {
   ERROR
 }
 
-enum PaymentPurpose {
-  DEPOSIT
-  FEE
-  TOPUP
-  REFUND
+enum DocumentKind {
+  ID
+  PROOF_OF_ADDRESS
+  VACCINATION
+  EVIDENCE
+  MESSAGE_ATTACHMENT
+  OTHER
 }
 
-enum PaymentStatus {
-  PENDING
-  PAID
-  FAILED
-  REFUNDED
-  PARTIALLY_REFUNDED
-}
-
-enum PaymentLineDirection {
-  DEBIT
-  CREDIT
-}
-
-enum PaymentLineType {
-  PRINCIPAL
-  FEE
-  TAX
-  PENALTY
-  REFUND
-}
-
-enum RefundStatus {
-  PENDING
-  COMPLETED
-  FAILED
-}
-
-enum DocumentVerificationStatus {
+enum DocumentStatus {
   PENDING
   VERIFIED
   REJECTED
+}
+
+enum DocumentEntityType {
+  ADOPTION
+  CUSTODY
+  DISPUTE
+  MESSAGE
+  HEALTH_RECORD
+  PROFILE
+  OTHER
 }
 
 // ─── Models ──────────────────────────────────────────────
@@ -205,6 +190,14 @@ model User {
   avatarUrl        String? @map("avatar_url")
   avatarPublicId   String? @map("avatar_public_id")
 
+  // Email verification. New accounts start unverified; messaging requires a
+  // verified address. Existing accounts were grandfathered by the migration
+  // that introduced this column.
+  emailVerified              Boolean   @default(false) @map("email_verified")
+  emailVerifiedAt            DateTime? @map("email_verified_at")
+  emailVerificationTokenHash String?   @unique @map("email_verification_token_hash")
+  emailVerificationExpiresAt DateTime? @map("email_verification_expires_at")
+
   // Set when the account is soft-deleted and its PII anonymised
   deletedAt DateTime? @map("deleted_at")
 
@@ -226,8 +219,15 @@ model User {
 
   documents           Document[]
   passwordResetTokens PasswordResetToken[]
-   emailVerificationTokens EmailVerificationToken[]
-   sessions                Session[]
+  sessions            Session[]
+
+  conversationsAsParticipantOne Conversation[]            @relation("ConversationParticipantOne")
+  conversationsAsParticipantTwo Conversation[]            @relation("ConversationParticipantTwo")
+  conversationParticipations    ConversationParticipant[]
+  messagesSent                  Message[]                 @relation("SentMessages")
+  blocksCreated                 Block[]                   @relation("BlocksCreated")
+  blocksReceived                Block[]                   @relation("BlocksReceived")
+  reportsFiled                  Report[]                  @relation("ReportsFiled")
 
   dataExports DataExport[]
 
@@ -291,11 +291,9 @@ model Pet {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  archivedAt    DateTime? @map("archived_at")
-  archiveReason String?   @map("archive_reason")
-
-  adoptions Adoption[]
-  custodies Custody[]
+  adoptions     Adoption[]
+  custodies     Custody[]
+  conversations Conversation[]
 
   @@index([species])
   @@index([status])
@@ -323,7 +321,6 @@ model Adoption {
   escrow   Escrow? @relation(fields: [escrowId], references: [id])
 
   documents Document[]
-  payments  Payment[]
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
 
@@ -437,40 +434,143 @@ model EventLog {
 }
 
 model Document {
-  id           String   @id @default(cuid())
+  id           String @id @default(cuid())
   fileName     String
   fileUrl      String
   publicId     String
   mimeType     String
   size         Int
   uploadedById String
-  adoptionId   String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
 
-  verificationStatus  DocumentVerificationStatus @default(PENDING)
-  verifiedAt          DateTime?
-  verifiedById        String?
-  verificationReason  String?
+  kind            DocumentKind   @default(OTHER)
+  status          DocumentStatus @default(PENDING)
+  rejectionReason String?
+  sha256          String?
+  deletedAt       DateTime?
 
-  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
-  adoption     Adoption @relation(fields: [adoptionId], references: [id])
+  // Polymorphic owner: entityType/entityId point at the adoption, custody,
+  // dispute, message, health record or profile the document belongs to.
+  // entityType is required; adoptionId is kept (nullable) for existing rows
+  // and for adoption document queries.
+  entityType DocumentEntityType
+  entityId   String
+  adoptionId String?            @map("adoptionId")
 
-  @@index([verificationStatus])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  uploadedBy        User               @relation(fields: [uploadedById], references: [id])
+  adoption          Adoption?          @relation(fields: [adoptionId], references: [id])
+  messageAttachment MessageAttachment?
+
+  @@index([entityType, entityId])
+  @@index([uploadedById])
+  @@index([adoptionId])
   @@map("documents")
 }
 
-model FeatureFlag {
-  id                 String   @id @default(uuid())
-  key                String   @unique
-  enabled            Boolean  @default(false)
-  rolloutPercentage  Int      @default(0) @map("rollout_percentage")
-  targetRoles        UserRole[] @default([]) @map("target_roles")
-  description        String?
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+model Conversation {
+  id               String @id @default(uuid())
+  petId            String @map("pet_id")
+  participantOneId String @map("participant_one_id")
+  participantTwoId String @map("participant_two_id")
 
-  @@map("feature_flags")
+  pet            Pet  @relation(fields: [petId], references: [id], onDelete: Cascade)
+  participantOne User @relation("ConversationParticipantOne", fields: [participantOneId], references: [id])
+  participantTwo User @relation("ConversationParticipantTwo", fields: [participantTwoId], references: [id])
+
+  participants ConversationParticipant[]
+  messages     Message[]
+  reports      Report[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // participantOneId < participantTwoId (normalised by the service), so the
+  // unique key also guarantees one conversation per pet and participant pair.
+  @@unique([petId, participantOneId, participantTwoId])
+  @@index([participantOneId])
+  @@index([participantTwoId])
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  id                String    @id @default(uuid())
+  conversationId    String    @map("conversation_id")
+  userId            String    @map("user_id")
+  lastReadMessageId String?   @map("last_read_message_id")
+  lastReadAt        DateTime? @map("last_read_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String   @id @default(uuid())
+  conversationId String   @map("conversation_id")
+  senderId       String   @map("sender_id")
+  // Plain text only. Messages are never rendered or stored as HTML.
+  body           String   @db.Text
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User                @relation("SentMessages", fields: [senderId], references: [id])
+  attachments  MessageAttachment[]
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+  @@map("messages")
+}
+
+model MessageAttachment {
+  id         String   @id @default(uuid())
+  messageId  String   @map("message_id")
+  documentId String   @unique @map("document_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  message  Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@map("message_attachments")
+}
+
+model Block {
+  id        String   @id @default(uuid())
+  blockerId String   @map("blocker_id")
+  blockedId String   @map("blocked_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  blocker User @relation("BlocksCreated", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
+}
+
+model Report {
+  id             String   @id @default(uuid())
+  conversationId String   @map("conversation_id")
+  reporterId     String   @map("reporter_id")
+  reason         String   @db.Text
+  details        String?  @db.Text
+  // Evidence snapshot taken at creation time. A database trigger rejects any
+  // later change to this column.
+  snapshot       Json
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  reporter     User         @relation("ReportsFiled", fields: [reporterId], references: [id])
+
+  @@index([conversationId])
+  @@index([createdAt])
+  @@map("reports")
 }
 
 model DataExport {

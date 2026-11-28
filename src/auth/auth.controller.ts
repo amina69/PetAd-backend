@@ -107,6 +107,28 @@ export class AuthController {
     return this.authService.getCurrentUser(user?.sub ?? user?.userId);
   }
 
+  @Post('email/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify the registered email address' })
+  @ApiResponse({ status: 200, description: 'Email verified' })
+  @ApiResponse({ status: 400, description: 'Invalid or expired token' })
+  async verifyEmail(@Body() dto: VerifyEmailDto) {
+    return this.authService.verifyEmail(dto.token);
+  }
+
+  @Post('email/resend')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Resend the email verification message' })
+  @ApiResponse({ status: 202, description: 'Verification email sent' })
+  async resendEmailVerification(@Req() req: Request) {
+    const user = req.user as { sub?: string; userId?: string } | undefined;
+    return this.authService.resendEmailVerification(
+      (user?.sub ?? user?.userId) as string,
+    );
+  }
+
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)

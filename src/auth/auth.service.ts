@@ -106,7 +106,7 @@ export class AuthService {
         firstName: session.user.firstName,
         lastName: session.user.lastName,
         role: session.user.role,
-        emailVerified: session.user.emailVerifiedAt !== null,
+        emailVerified: session.user.emailVerified,
       },
     };
   }
@@ -138,7 +138,7 @@ export class AuthService {
       firstName: user.firstName,
       lastName: user.lastName,
       role: user.role,
-      emailVerified: user.emailVerifiedAt !== null,
+      emailVerified: user.emailVerified,
     };
   }
 
@@ -202,9 +202,7 @@ export class AuthService {
       },
     });
 
-    // Send the verification email after the account exists. Delivery is
-    // best-effort and must never fail registration.
-    await this.emailVerificationService.sendVerification(user.id, user.email);
+    await this.issueEmailVerification(user.id, user.email);
 
     const access_token = await this.generateAccessToken(user);
     const refresh_token = await this.generateRefreshToken(
@@ -222,9 +220,98 @@ export class AuthService {
         firstName: user.firstName,
         lastName: user.lastName,
         role: user.role,
-        emailVerified: user.emailVerifiedAt !== null,
+        emailVerified: user.emailVerified,
       },
     };
+  }
+
+  /**
+   * Confirms an email-verification token. Messaging endpoints require a
+   * verified address, so this is the only way for a new account to unlock them.
+   */
+  async verifyEmail(token: string) {
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+    const user = await this.prisma.user.findUnique({
+      where: { emailVerificationTokenHash: tokenHash },
+    });
+
+    if (
+      !user ||
+      !user.emailVerificationExpiresAt ||
+      user.emailVerificationExpiresAt < new Date()
+    ) {
+      throw new BadRequestException(
+        'Invalid or expired email verification token',
+      );
+    }
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        emailVerified: true,
+        emailVerifiedAt: new Date(),
+        emailVerificationTokenHash: null,
+        emailVerificationExpiresAt: null,
+      },
+    });
+
+    return { message: 'Email verified', emailVerified: true };
+  }
+
+  /** Re-sends the verification email to the authenticated account. */
+  async resendEmailVerification(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        status: true,
+        emailVerified: true,
+      },
+    });
+
+    if (!user || user.status === UserStatus.DELETED) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    if (user.emailVerified) {
+      return { message: 'Email already verified', emailVerified: true };
+    }
+
+    await this.issueEmailVerification(user.id, user.email);
+
+    return { message: 'Verification email sent', emailVerified: false };
+  }
+
+  private async issueEmailVerification(userId: string, email: string) {
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto
+      .createHash('sha256')
+      .update(rawToken)
+      .digest('hex');
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        emailVerificationTokenHash: tokenHash,
+        emailVerificationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+
+    if (this.emailService) {
+      try {
+        await this.emailService.sendTransactionalEmail({
+          to: email,
+          subject: 'Verify your PetAd email address',
+          text: `Your email verification code is: ${rawToken}. It expires in 24 hours.`,
+        });
+      } catch (err) {
+        this.logger.error(`Failed to send verification email: ${err}`);
+      }
+    }
+
+    return rawToken;
   }
 
   async login(dto: LoginDto, userAgent?: string, ip?: string) {
@@ -273,7 +360,7 @@ export class AuthService {
         firstName: user.firstName,
         lastName: user.lastName,
         role: user.role,
-        emailVerified: user.emailVerifiedAt !== null,
+        emailVerified: user.emailVerified,
       },
     };
   }

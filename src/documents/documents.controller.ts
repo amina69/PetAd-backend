@@ -1,4 +1,14 @@
-import { Controller, Get, Post, Param, Body, Query, UseGuards, Req } from '@nestjs/common';
+import {
+  Controller,
+  Delete,
+  Get,
+  Header,
+  Param,
+  Query,
+  Req,
+  StreamableFile,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -7,24 +17,23 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { Role } from '../auth/enums/role.enum';
+import { Public } from '../auth/decorators/public.decorator';
 import { CheckPolicy } from '../common/policies/check-policy.decorator';
 import { PolicyAction, PolicySubject } from '../common/policies/policy.types';
 import { DocumentsService } from './documents.service';
-import { Request } from 'express';
-import { IsString, IsNotEmpty } from 'class-validator';
-
-export class RejectDocumentDto {
-  @IsString()
-  @IsNotEmpty()
-  reason: string;
-}
+import {
+  DownloadUrlQueryDto,
+  ListDocumentsDto,
+} from './dto/documents-query.dto';
 
 interface AuthRequest extends Request {
-  user: { userId: string; email: string; role: string; sub?: string };
+  user?: {
+    userId?: string;
+    sub?: string;
+    role?: string;
+  };
 }
 
 @ApiTags('Documents')
@@ -34,41 +43,20 @@ interface AuthRequest extends Request {
 export class DocumentsController {
   constructor(private readonly documentsService: DocumentsService) {}
 
-  @Get('admin')
-  @UseGuards(RolesGuard)
-  @Roles(Role.ADMIN)
+  @Get()
   @ApiOperation({
-    summary: 'Get documents queue (Admin only)',
-    description: 'Lists documents optionally filtered by status (e.g. PENDING).',
+    summary: 'List documents for an entity',
+    description:
+      'Returns the non-deleted documents attached to an adoption, custody, ' +
+      'dispute, message or profile. Callers who cannot access the entity get 404.',
   })
-  @ApiQuery({ name: 'status', required: false, description: 'Document status filter' })
-  @ApiResponse({ status: 200, description: 'Documents queue retrieved' })
-  getAdminDocumentsQueue(@Query('status') status?: string) {
-    return this.documentsService.findAll(status);
-  }
-
-  @Post(':id/verify')
-  @UseGuards(RolesGuard)
-  @Roles(Role.ADMIN)
-  @ApiOperation({ summary: 'Verify a document (Admin only)' })
-  @ApiResponse({ status: 200, description: 'Document verified successfully' })
-  verifyDocument(@Req() req: AuthRequest, @Param('id') id: string) {
-    const adminId = req.user.userId || req.user.sub || '';
-    return this.documentsService.verifyDocument(id, adminId);
-  }
-
-  @Post(':id/reject')
-  @UseGuards(RolesGuard)
-  @Roles(Role.ADMIN)
-  @ApiOperation({ summary: 'Reject a document with reason (Admin only)' })
-  @ApiResponse({ status: 200, description: 'Document rejected successfully' })
-  rejectDocument(
-    @Req() req: AuthRequest,
-    @Param('id') id: string,
-    @Body() dto: RejectDocumentDto,
-  ) {
-    const adminId = req.user.userId || req.user.sub || '';
-    return this.documentsService.rejectDocument(id, adminId, dto.reason);
+  @ApiResponse({ status: 200, description: 'Documents found' })
+  @ApiResponse({ status: 404, description: 'Entity not found' })
+  listDocuments(@Query() query: ListDocumentsDto, @Req() req: AuthRequest) {
+    return this.documentsService.list(query.entityType, query.entityId, {
+      userId: this.userId(req),
+      role: req.user?.role ?? 'USER',
+    });
   }
 
   @Get(':id')
@@ -76,7 +64,9 @@ export class DocumentsController {
   @ApiOperation({
     summary: 'Get a document',
     description:
-      'Readable by its uploader, the parties of the related adoption, or an admin.',
+      'Readable by its uploader, the parties of the related adoption or ' +
+      'message conversation, the profile owner, or an admin. ' +
+      'Any other caller gets 404 so the document is not disclosed.',
   })
   @ApiParam({ name: 'id', description: 'Document ID' })
   @ApiResponse({ status: 200, description: 'Document found' })
@@ -84,5 +74,87 @@ export class DocumentsController {
   @ApiResponse({ status: 404, description: 'Document not found' })
   getDocument(@Param('id') id: string) {
     return this.documentsService.findOne(id);
+  }
+
+  @Get(':id/download-url')
+  @CheckPolicy(PolicyAction.READ, PolicySubject.DOCUMENT)
+  @Header('Cache-Control', 'no-store, max-age=0')
+  @ApiOperation({
+    summary: 'Create a short-lived signed download URL',
+    description:
+      'Generates a fresh URL valid for 60-300 seconds (default 120). The URL ' +
+      'must never be cached; it stops working once it expires.',
+  })
+  @ApiResponse({ status: 200, description: 'Signed URL created' })
+  @ApiResponse({ status: 404, description: 'Document not found' })
+  createDownloadUrl(
+    @Param('id') id: string,
+    @Query() query: DownloadUrlQueryDto,
+    @Req() req: AuthRequest,
+  ) {
+    return this.documentsService.createDownloadUrl(
+      id,
+      this.baseUrl(req),
+      query.expiresIn,
+    );
+  }
+
+  @Public()
+  @Get(':id/download')
+  @Header('Cache-Control', 'no-store, max-age=0')
+  @ApiOperation({
+    summary: 'Download a document using a signed link',
+    description:
+      'Validates the signature and expiry generated by /download-url. ' +
+      'Expired or tampered links are rejected.',
+  })
+  @ApiResponse({ status: 200, description: 'Document content' })
+  @ApiResponse({ status: 403, description: 'Invalid signature' })
+  @ApiResponse({ status: 410, description: 'Download link has expired' })
+  async downloadDocument(
+    @Param('id') id: string,
+    @Query('expires') expires: string | undefined,
+    @Query('sig') sig: string | undefined,
+  ): Promise<StreamableFile> {
+    const { document, body } = await this.documentsService.downloadSigned(
+      id,
+      expires,
+      sig,
+    );
+
+    const safeName = document.fileName.replace(/["\r\n]/g, '_');
+
+    return new StreamableFile(body, {
+      type: document.mimeType || 'application/octet-stream',
+      disposition: `attachment; filename="${safeName}"`,
+    });
+  }
+
+  @Delete(':id')
+  @CheckPolicy(PolicyAction.DELETE, PolicySubject.DOCUMENT)
+  @ApiOperation({
+    summary: 'Soft-delete a document',
+    description:
+      'Only the uploader (or an admin) can delete. Returns 409 when the ' +
+      'document is attached to an adoption still under review or to an open dispute.',
+  })
+  @ApiResponse({ status: 200, description: 'Document deleted' })
+  @ApiResponse({ status: 404, description: 'Document not found' })
+  @ApiResponse({
+    status: 409,
+    description: 'Document is attached to a live record',
+  })
+  deleteDocument(@Param('id') id: string) {
+    return this.documentsService.remove(id);
+  }
+
+  private userId(req: AuthRequest): string {
+    return (req.user?.userId ?? req.user?.sub) as string;
+  }
+
+  private baseUrl(req: AuthRequest): string {
+    const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
+    const protocol = forwardedProto || req.protocol;
+    return `${protocol}://${req.get('host')}`;
   }
 }
