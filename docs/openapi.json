@@ -2473,6 +2473,369 @@
         ]
       }
     },
+    "/api/v1/users/{id}/trust": {
+      "get": {
+        "operationId": "TrustController_getTrustProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trust profile response"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get a verifiable trust profile",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/recompute": {
+      "post": {
+        "operationId": "TrustAdminController_recompute",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Verify all cached trust scores and repair drift",
+        "tags": [
+          "Trust administration"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/replay": {
+      "post": {
+        "operationId": "TrustAdminController_replay",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustBackfillDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Replay trust events into every score",
+        "tags": [
+          "Trust administration"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/backfill": {
+      "post": {
+        "operationId": "TrustAdminController_backfill",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustBackfillDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Backfill scores after an algorithm upgrade",
+        "tags": [
+          "Trust administration"
+        ]
+      }
+    },
+    "/api/v1/verify/proof": {
+      "post": {
+        "operationId": "VerificationController_verify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyProofDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proof verification result"
+          }
+        },
+        "summary": "Verify a trust proof bundle without revealing payloads",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/custody/{id}/review": {
+      "post": {
+        "operationId": "ReviewsController_createCustodyReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Review created"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Review a completed custody agreement",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/adoption/{id}/review": {
+      "post": {
+        "operationId": "ReviewsController_createAdoptionReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Review created"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Review a completed adoption agreement",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/reviews": {
+      "get": {
+        "operationId": "ReviewsController_listReviews",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "recent",
+              "type": "string",
+              "enum": [
+                "recent",
+                "highest",
+                "lowest"
+              ]
+            }
+          },
+          {
+            "name": "rating",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated reviews with summary"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/reviews/{id}/response": {
+      "post": {
+        "operationId": "ReviewsController_respond",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewResponseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Respond to a review about you",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/reviews/{id}/report": {
+      "post": {
+        "operationId": "ReviewsController_report",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Report an abusive review",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
     "/api/v1/payments/quote": {
       "post": {
         "description": "Snapshots the current platform fee rate against an amount expressed in integer minor units. Quotes expire after 15 minutes and can be paid once.",
@@ -4080,7 +4443,8 @@
               "PET",
               "ADOPTION",
               "CUSTODY",
-              "ESCROW"
+              "ESCROW",
+              "REVIEW"
             ]
           },
           "eventsProcessed": {
@@ -4222,6 +4586,144 @@
           "results",
           "succeeded",
           "failed"
+        ]
+      },
+      "TrustBackfillDto": {
+        "type": "object",
+        "properties": {
+          "algorithmVersion": {
+            "type": "string"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "default": true
+          },
+          "confirm": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "TrustProofEntryDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "anchorBatchId": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "eventId",
+          "hash"
+        ]
+      },
+      "VerifyProofDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "algorithmVersion": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number"
+          },
+          "eventIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "proofs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustProofEntryDto"
+            }
+          },
+          "rootHash": {
+            "type": "string"
+          },
+          "anchoredThrough": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "version",
+          "userId",
+          "algorithmVersion",
+          "score",
+          "eventIds",
+          "proofs",
+          "rootHash"
+        ]
+      },
+      "CreateReviewDto": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "body": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "rating",
+          "title",
+          "body"
+        ]
+      },
+      "CreateReviewResponseDto": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "CreateReviewReportDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "SPAM",
+              "ABUSE",
+              "OFFENSIVE",
+              "IRRELEVANT",
+              "OTHER"
+            ]
+          },
+          "details": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "CreateQuoteDto": {

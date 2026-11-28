@@ -94,6 +94,7 @@ enum EventEntityType {
   ADOPTION
   CUSTODY
   ESCROW
+  REVIEW
 }
 
 enum EventType {
@@ -124,10 +125,39 @@ enum EventType {
   ESCROW_FUNDED
   ESCROW_RELEASED
   ESCROW_REFUNDED
+  DISPUTE_RESOLVED_IN_FAVOUR
+  DISPUTE_RESOLVED_AGAINST
+  DOCUMENT_VERIFIED
+  REVIEW_CREATED
   TRUST_SCORE_UPDATED
   USER_SUSPENDED
   USER_REINSTATED
   USER_DELETED
+}
+
+enum TrustEventType {
+  AGREEMENT_COMPLETED
+  POSITIVE_REVIEW
+  NEUTRAL_REVIEW
+  NEGATIVE_REVIEW
+  DISPUTE_OPENED
+  DISPUTE_RESOLVED_IN_FAVOUR
+  DISPUTE_RESOLVED_AGAINST
+  VIOLATION
+  DOCUMENT_VERIFIED
+}
+
+enum ReviewAgreementType {
+  ADOPTION
+  CUSTODY
+}
+
+enum ReviewReportReason {
+  SPAM
+  ABUSE
+  OFFENSIVE
+  IRRELEVANT
+  OTHER
 }
 
 enum LogLevel {
@@ -239,15 +269,22 @@ model User {
 
   events EventLog[] @relation("ActorEvents")
 
-  documents           Document[]
-  passwordResetTokens PasswordResetToken[]
-   emailVerificationTokens EmailVerificationToken[]
-   sessions                Session[]
+  documents               Document[]
+  passwordResetTokens     PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  sessions                Session[]
 
   dataExports DataExport[]
 
   payments      Payment[]      @relation("UserPayments")
   paymentQuotes PaymentQuote[] @relation("UserPaymentQuotes")
+
+  trustScoreSnapshot TrustScore?
+  trustEvents        TrustEvent[]     @relation("TrustEventSubjects")
+  reviewsWritten     Review[]         @relation("ReviewsWritten")
+  reviewsReceived    Review[]         @relation("ReviewsReceived")
+  reviewResponses    ReviewResponse[] @relation("ReviewResponses")
+  reviewReports      ReviewReport[]   @relation("ReviewReports")
 
   @@index([status])
   @@index([createdAt])
@@ -340,6 +377,7 @@ model Adoption {
   escrow   Escrow? @relation(fields: [escrowId], references: [id])
 
   documents Document[]
+  reviews   Review[]
   payments  Payment[]
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
@@ -369,6 +407,7 @@ model Custody {
   escrowId String? @unique @map("escrow_id")
   escrow   Escrow? @relation(fields: [escrowId], references: [id])
 
+  reviews  Review[]
   payments Payment[]
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -422,10 +461,10 @@ model AppLog {
 }
 
 model ProjectionCheckpoint {
-  id          String   @id @default(uuid())
-  projection  String   @unique
+  id           String   @id @default(uuid())
+  projection   String   @unique
   lastPosition String
-  updatedAt   DateTime @updatedAt
+  updatedAt    DateTime @updatedAt
 
   @@index([projection])
 }
@@ -444,6 +483,8 @@ model EventLog {
 
   payload  Json
   metadata Json?
+
+  trustSources TrustEventSource[]
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -465,27 +506,27 @@ model Document {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  verificationStatus  DocumentVerificationStatus @default(PENDING)
-  verifiedAt          DateTime?
-  verifiedById        String?
-  verificationReason  String?
+  verificationStatus DocumentVerificationStatus @default(PENDING)
+  verifiedAt         DateTime?
+  verifiedById       String?
+  verificationReason String?
 
-  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
-  adoption     Adoption @relation(fields: [adoptionId], references: [id])
+  uploadedBy User     @relation(fields: [uploadedById], references: [id])
+  adoption   Adoption @relation(fields: [adoptionId], references: [id])
 
   @@index([verificationStatus])
   @@map("documents")
 }
 
 model FeatureFlag {
-  id                 String   @id @default(uuid())
-  key                String   @unique
-  enabled            Boolean  @default(false)
-  rolloutPercentage  Int      @default(0) @map("rollout_percentage")
-  targetRoles        UserRole[] @default([]) @map("target_roles")
-  description        String?
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+  id                String     @id @default(uuid())
+  key               String     @unique
+  enabled           Boolean    @default(false)
+  rolloutPercentage Int        @default(0) @map("rollout_percentage")
+  targetRoles       UserRole[] @default([]) @map("target_roles")
+  description       String?
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
 
   @@map("feature_flags")
 }
@@ -587,10 +628,130 @@ model AnalyticsProjectionState {
   @@map("analytics_projection_state")
 }
 
+model TrustEventSource {
+  sourceEventId String   @id @map("source_event_id")
+  event         EventLog @relation(fields: [sourceEventId], references: [id], onDelete: Cascade)
+  processedAt   DateTime @default(now()) @map("processed_at")
+
+  trustEvents TrustEvent[]
+
+  @@index([processedAt])
+  @@map("trust_event_sources")
+}
+
+model TrustEvent {
+  id            String           @id @default(uuid())
+  sourceEventId String           @map("source_event_id")
+  source        TrustEventSource @relation(fields: [sourceEventId], references: [sourceEventId], onDelete: Cascade)
+
+  subjectUserId String @map("subject_user_id")
+  subject       User   @relation("TrustEventSubjects", fields: [subjectUserId], references: [id], onDelete: Cascade)
+
+  type       TrustEventType
+  occurredAt DateTime       @map("occurred_at")
+  weight     Float          @default(1)
+  payload    Json?
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([sourceEventId, subjectUserId, type])
+  @@index([subjectUserId, occurredAt])
+  @@index([type])
+  @@map("trust_events")
+}
+
+model TrustScore {
+  userId String @id @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  score            Float
+  band             String
+  algorithmVersion String @map("algorithm_version")
+  factors          Json
+  eventCount       Int    @default(0) @map("event_count")
+
+  completedAgreements      Int @default(0) @map("completed_agreements")
+  disputesTotal            Int @default(0) @map("disputes_total")
+  disputesResolvedInFavour Int @default(0) @map("disputes_resolved_in_favour")
+
+  anchoredThrough String?  @map("anchored_through")
+  calculatedAt    DateTime @map("calculated_at")
+
+  @@index([score])
+  @@index([algorithmVersion])
+  @@map("trust_scores")
+}
+
+model Review {
+  id String @id @default(uuid())
+
+  rating Int
+  title  String
+  body   String
+
+  reviewerId String @map("reviewer_id")
+  reviewer   User   @relation("ReviewsWritten", fields: [reviewerId], references: [id])
+
+  subjectId String @map("subject_id")
+  subject   User   @relation("ReviewsReceived", fields: [subjectId], references: [id])
+
+  agreementType ReviewAgreementType @map("agreement_type")
+  adoptionId    String?             @map("adoption_id")
+  custodyId     String?             @map("custody_id")
+  adoption      Adoption?           @relation(fields: [adoptionId], references: [id], onDelete: Cascade)
+  custody       Custody?            @relation(fields: [custodyId], references: [id], onDelete: Cascade)
+
+  response ReviewResponse?
+  reports  ReviewReport[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([subjectId, createdAt])
+  @@index([reviewerId])
+  @@index([adoptionId])
+  @@index([custodyId])
+  @@map("reviews")
+}
+
+model ReviewResponse {
+  id String @id @default(uuid())
+
+  reviewId String @unique @map("review_id")
+  review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  responderId String @map("responder_id")
+  responder   User   @relation("ReviewResponses", fields: [responderId], references: [id])
+
+  body String
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([responderId])
+  @@map("review_responses")
+}
+
+model ReviewReport {
+  id String @id @default(uuid())
+
+  reviewId String @map("review_id")
+  review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  reporterId String @map("reporter_id")
+  reporter   User   @relation("ReviewReports", fields: [reporterId], references: [id])
+
+  reason  ReviewReportReason
+  details String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([reviewId, reporterId])
+  @@index([reason])
+  @@map("review_reports")
+}
+
 // ─── Payments (Epic P) ───────────────────────────────────
-//
-// All monetary amounts are stored as integer minor units (BigInt) to keep
-// money arithmetic exact — floating point is never used for money.
 
 model PaymentQuote {
   id       String         @id @default(uuid())
@@ -663,8 +824,6 @@ model Payment {
   @@map("payments")
 }
 
-// Double-entry-style ledger lines. Every posting must balance:
-// sum(DEBIT) == sum(CREDIT) == Payment.amountMinor.
 model PaymentLine {
   id        String  @id @default(uuid())
   paymentId String  @map("payment_id")
