@@ -684,9 +684,108 @@
         ]
       }
     },
+    "/api/v1/documents/admin": {
+      "get": {
+        "description": "Lists documents optionally filtered by status (e.g. PENDING).",
+        "operationId": "DocumentsController_getAdminDocumentsQueue",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Document status filter",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Documents queue retrieved"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get documents queue (Admin only)",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/verify": {
+      "post": {
+        "operationId": "DocumentsController_verifyDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document verified successfully"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Verify a document (Admin only)",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/reject": {
+      "post": {
+        "operationId": "DocumentsController_rejectDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Document rejected successfully"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Reject a document with reason (Admin only)",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
     "/api/v1/documents/{id}": {
       "get": {
-        "description": "Readable by its uploader, the parties of the related adoption, or an admin. Any other caller gets 404 so the document is not disclosed.",
+        "description": "Readable by its uploader, the parties of the related adoption, or an admin.",
         "operationId": "DocumentsController_getDocument",
         "parameters": [
           {
@@ -721,9 +820,9 @@
         ]
       }
     },
-    "/api/v1/admin/event-ledger/{aggregateId}/events": {
+    "/api/v1/admin/event-ledger/{aggregateId}/integrity": {
       "get": {
-        "operationId": "EventLedgerController_getAggregateEvents",
+        "operationId": "EventLedgerController_checkIntegrity",
         "parameters": [
           {
             "name": "aggregateId",
@@ -737,7 +836,7 @@
         ],
         "responses": {
           "200": {
-            "description": "List of events for the aggregate"
+            "description": "Integrity check result"
           }
         },
         "security": [
@@ -745,90 +844,7 @@
             "JWT-auth": []
           }
         ],
-        "summary": "Get all events for an aggregate",
-        "tags": [
-          "Event Ledger"
-        ]
-      }
-    },
-    "/api/v1/admin/event-ledger/{aggregateId}/integrity": {
-      "get": {
-        "operationId": "EventLedgerController_checkIntegrity",
-        "parameters": [
-          {
-            "name": "aggregateId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "EventLedger"
-        ]
-      }
-    },
-    "/api/v1/admin/event-ledger/type/{aggregateType}": {
-      "get": {
-        "operationId": "EventLedgerController_getEventsByAggregateType",
-        "parameters": [
-          {
-            "name": "aggregateType",
-            "required": true,
-            "in": "path",
-            "description": "Aggregate type (e.g., PET, ADOPTION)",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "List of events for the aggregate type"
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          }
-        ],
-        "summary": "Get events by aggregate type",
-        "tags": [
-          "Event Ledger"
-        ]
-      }
-    },
-    "/api/v1/admin/event-ledger/event-type/{eventType}": {
-      "get": {
-        "operationId": "EventLedgerController_getEventsByEventType",
-        "parameters": [
-          {
-            "name": "eventType",
-            "required": true,
-            "in": "path",
-            "description": "Event type (e.g., ADOPTION_APPROVED)",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "List of events matching the type"
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          }
-        ],
-        "summary": "Get events by event type",
+        "summary": "Check sequence number integrity for an aggregate",
         "tags": [
           "Event Ledger"
         ]
@@ -936,6 +952,174 @@
         "summary": "Rebuild all daily aggregates from the event ledger",
         "tags": [
           "Analytics"
+        ]
+      }
+    },
+    "/api/v1/admin/event-ledger": {
+      "get": {
+        "operationId": "EventLedgerController_queryEvents",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 200,
+              "example": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Global position cursor",
+            "schema": {}
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive ISO date-time",
+            "schema": {}
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive ISO date-time",
+            "schema": {}
+          },
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "eventType",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "aggregateId",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "aggregateType",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of event ledger entries"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Query the event ledger with cursor pagination",
+        "tags": [
+          "Event Ledger"
+        ]
+      }
+    },
+    "/api/v1/admin/event-ledger/{aggregateId}/events": {
+      "get": {
+        "deprecated": true,
+        "operationId": "EventLedgerController_getAggregateEvents",
+        "parameters": [
+          {
+            "name": "aggregateId",
+            "required": true,
+            "in": "path",
+            "description": "Aggregate entity ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of events for the aggregate"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get all events for an aggregate",
+        "tags": [
+          "Event Ledger"
+        ]
+      }
+    },
+    "/api/v1/admin/event-ledger/type/{aggregateType}": {
+      "get": {
+        "deprecated": true,
+        "operationId": "EventLedgerController_getEventsByAggregateType",
+        "parameters": [
+          {
+            "name": "aggregateType",
+            "required": true,
+            "in": "path",
+            "description": "Aggregate type (e.g., PET, ADOPTION)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of events for the aggregate type"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get events by aggregate type",
+        "tags": [
+          "Event Ledger"
+        ]
+      }
+    },
+    "/api/v1/admin/event-ledger/event-type/{eventType}": {
+      "get": {
+        "deprecated": true,
+        "operationId": "EventLedgerController_getEventsByEventType",
+        "parameters": [
+          {
+            "name": "eventType",
+            "required": true,
+            "in": "path",
+            "description": "Event type (e.g., ADOPTION_APPROVED)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of events matching the type"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get events by event type",
+        "tags": [
+          "Event Ledger"
         ]
       }
     },
@@ -1710,6 +1894,60 @@
         ]
       }
     },
+    "/api/v1/auth/email/verify": {
+      "post": {
+        "operationId": "AuthController_verifyEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Email verified successfully"
+          },
+          "400": {
+            "description": "Invalid or expired verification token"
+          }
+        },
+        "summary": "Verify email address with a token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/email/resend": {
+      "post": {
+        "operationId": "AuthController_resendEmailVerification",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Verification email sent"
+          },
+          "409": {
+            "description": "Email already verified"
+          },
+          "429": {
+            "description": "Cooldown active (Retry-After header set)"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Re-send the email verification message",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/password/forgot": {
       "post": {
         "operationId": "AuthController_forgotPassword",
@@ -1986,6 +2224,802 @@
           }
         ],
         "summary": "Replay an aggregate from its event log (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/audit-log": {
+      "get": {
+        "description": "Merges EventLog and AppLog into a single cursor-paginated view filtered by actor, action, entity type and date range. Queries are capped at 100 entries; ranges longer than 90 days require both `from` and `to`.",
+        "operationId": "AuditLogController_getAuditLog",
+        "parameters": [
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "description": "Filter by actor user id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "description": "Filter by action. AppLog actions match exactly; EventLog matches its event type (e.g. ADOPTION_APPROVED).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
+            "required": false,
+            "in": "query",
+            "description": "Filter by entity type. EventLog matches its entity type; AppLog matches metadata.entityType.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Start of the date range (ISO-8601). Defaults to 90 days before `to`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "End of the date range (ISO-8601). Defaults to now.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor from a previous page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit log page"
+          },
+          "400": {
+            "description": "Invalid range or cursor"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden - ADMIN or AUDITOR role required"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Query the unified audit log (admin / auditor)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/stats": {
+      "get": {
+        "description": "Returns pending approvals, open disputes, documents awaiting verification and new users in one cached response. Use `include` to request a subset of sections.",
+        "operationId": "AdminStatsController_getStats",
+        "parameters": [
+          {
+            "name": "include",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated sections to return. All sections are returned when omitted.",
+            "schema": {
+              "example": "pendingApprovals,openDisputes",
+              "type": "string",
+              "enum": [
+                "pendingApprovals",
+                "openDisputes",
+                "documentsAwaitingVerification",
+                "newUsers"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStatsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get dashboard counts (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/bulk/{resource}/{action}": {
+      "post": {
+        "description": "Each id succeeds or fails independently. Every id produces one audit entry and a per-item result is returned.",
+        "operationId": "AdminBulkController_bulk",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "adoptions",
+                "documents",
+                "pets"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "approve",
+                "reject",
+                "verify",
+                "archive"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkActionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkActionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Apply an admin action to up to 100 records (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/export": {
+      "get": {
+        "description": "Rows are streamed from a cursor-paginated query, so exports of 100k+ rows do not load the full result set into memory. Spreadsheet formula injection is neutralised in every cell.",
+        "operationId": "AdminBulkController_export",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "adoptions",
+              "type": "string",
+              "enum": [
+                "adoptions",
+                "documents",
+                "pets",
+                "users"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Stream records as CSV (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/payments/quote": {
+      "post": {
+        "description": "Snapshots the current platform fee rate against an amount expressed in integer minor units. Quotes expire after 15 minutes and can be paid once.",
+        "operationId": "PaymentsController_createQuote",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQuoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quote created"
+          },
+          "400": {
+            "description": "Invalid amount or entity link"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create a payment quote",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments": {
+      "post": {
+        "description": "Consumes the quote and creates a PENDING payment. Pay it with POST /payments/:id/pay.",
+        "operationId": "PaymentsController_createPayment",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Payment created"
+          },
+          "409": {
+            "description": "Quote already used"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create a pending payment from a quote",
+        "tags": [
+          "payments"
+        ]
+      },
+      "get": {
+        "operationId": "PaymentsController_listPayments",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "PAID",
+                "FAILED",
+                "REFUNDED",
+                "PARTIALLY_REFUNDED"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor from a previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated payments"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List the current user’s payments",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}": {
+      "get": {
+        "operationId": "PaymentsController_getPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment found"
+          },
+          "404": {
+            "description": "Payment not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get a payment with its ledger lines and refunds",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/pay": {
+      "post": {
+        "description": "With the fake provider, pass providerToken \"decline\" to simulate a failure. A successful deposit payment also funds its linked escrow.",
+        "operationId": "PaymentsController_pay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Payment paid"
+          },
+          "400": {
+            "description": "Payment declined"
+          },
+          "404": {
+            "description": "Payment not found"
+          },
+          "409": {
+            "description": "Payment is not pending"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Pay a pending payment through the configured provider",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/complete": {
+      "post": {
+        "description": "Splits the deposit into refund + penalty + platform fee using the fee rate snapshotted at quote time. Conservation always holds exactly.",
+        "operationId": "PaymentsController_complete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletePaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deposit settled"
+          },
+          "400": {
+            "description": "Not a deposit or bad penalty"
+          },
+          "409": {
+            "description": "Not paid or already settled"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Settle a paid deposit",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/refunds": {
+      "post": {
+        "description": "Refunds are capped at the remaining refundable balance and can never exceed it, even under concurrent requests.",
+        "operationId": "PaymentsController_refund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Refund completed"
+          },
+          "400": {
+            "description": "Refund exceeds the cap"
+          },
+          "409": {
+            "description": "Payment is not refundable"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Issue a (partial) refund",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/receipt": {
+      "get": {
+        "description": "Generates the receipt on first access (idempotently) and returns a short-lived signed URL to download the private PDF.",
+        "operationId": "PaymentsController_getReceipt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed receipt URL"
+          },
+          "400": {
+            "description": "Payment is not paid"
+          },
+          "404": {
+            "description": "Payment not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get a signed URL for a payment receipt",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/receipts/download/{token}": {
+      "get": {
+        "description": "The token is short-lived and bound to one payment and receipt number. Receipt files are stored privately and are only reachable through this endpoint.",
+        "operationId": "ReceiptsController_download",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "Signed receipt download token",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Receipt PDF"
+          },
+          "401": {
+            "description": "Invalid receipt link"
+          },
+          "404": {
+            "description": "Receipt not found"
+          },
+          "410": {
+            "description": "Receipt link has expired"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Download a receipt PDF using a signed URL",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/flags": {
+      "get": {
+        "description": "Public endpoint. Signed-in callers receive role- and rollout-aware values; flags evaluate to false for anonymous callers. Unknown requested keys are omitted.",
+        "operationId": "FlagsController_getFlags",
+        "parameters": [
+          {
+            "name": "keys",
+            "required": false,
+            "in": "query",
+            "description": "Optional comma-separated keys. Unknown keys are omitted from the response.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluatedFlagsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get evaluated feature flags for the current caller",
+        "tags": [
+          "flags"
+        ]
+      }
+    },
+    "/api/v1/admin/flags": {
+      "get": {
+        "operationId": "AdminFlagsController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeatureFlagDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List all feature flags (admin only)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminFlagsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeatureFlagDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create a feature flag (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/flags/{key}": {
+      "patch": {
+        "operationId": "AdminFlagsController_update",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeatureFlagDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Update a feature flag (admin only)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminFlagsController_remove",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Delete a feature flag (admin only)",
         "tags": [
           "admin"
         ]
@@ -2332,6 +3366,10 @@
             "maxLength": 500
           }
         }
+      },
+      "RejectDocumentDto": {
+        "type": "object",
+        "properties": {}
       },
       "FunnelStageDto": {
         "type": "object",
@@ -2965,6 +4003,19 @@
           "password"
         ]
       },
+      "VerifyEmailDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Verification token delivered by email",
+            "example": "a1b2c3..."
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
       "ForgotPasswordDto": {
         "type": "object",
         "properties": {
@@ -3067,6 +4118,350 @@
           "discrepancies",
           "appliedToDb"
         ]
+      },
+      "AdminStatsDto": {
+        "type": "object",
+        "properties": {
+          "pendingApprovals": {
+            "type": "number",
+            "description": "Adoption requests in REQUESTED or PENDING state.",
+            "minimum": 0
+          },
+          "openDisputes": {
+            "type": "number",
+            "description": "Escrows in DISPUTED state.",
+            "minimum": 0
+          },
+          "documentsAwaitingVerification": {
+            "type": "number",
+            "description": "Documents with verification status PENDING.",
+            "minimum": 0
+          },
+          "newUsers": {
+            "type": "number",
+            "description": "Non-deleted users created in the last 7 days.",
+            "minimum": 0
+          },
+          "since": {
+            "type": "string",
+            "description": "Lower bound of the new-users window. Present only when newUsers is included."
+          },
+          "generatedAt": {
+            "type": "string",
+            "description": "Time at which this snapshot was computed."
+          }
+        },
+        "required": [
+          "pendingApprovals",
+          "openDisputes",
+          "documentsAwaitingVerification",
+          "newUsers",
+          "generatedAt"
+        ]
+      },
+      "BulkActionDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "maxItems": 100,
+            "example": [
+              "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "description": "Mandatory reason recorded in one audit entry per item.",
+            "example": "Verified supporting documents"
+          }
+        },
+        "required": [
+          "ids",
+          "reason"
+        ]
+      },
+      "BulkActionResultDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "description": "Failure reason when success is false."
+          }
+        },
+        "required": [
+          "id",
+          "success"
+        ]
+      },
+      "BulkActionResponseDto": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkActionResultDto"
+            }
+          },
+          "succeeded": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "results",
+          "succeeded",
+          "failed"
+        ]
+      },
+      "CreateQuoteDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "DEPOSIT",
+              "FEE",
+              "TOPUP",
+              "REFUND"
+            ],
+            "description": "What the payment is for."
+          },
+          "amountMinor": {
+            "type": "string",
+            "example": "10000000",
+            "description": "Amount in integer minor units, as a decimal string (e.g. stroops for XLM)."
+          },
+          "currency": {
+            "type": "string",
+            "example": "XLM",
+            "default": "XLM"
+          },
+          "escrowId": {
+            "type": "string",
+            "description": "Escrow this payment funds."
+          },
+          "custodyId": {
+            "type": "string",
+            "description": "Custody agreement this payment relates to."
+          },
+          "adoptionId": {
+            "type": "string",
+            "description": "Adoption this payment relates to."
+          }
+        },
+        "required": [
+          "purpose",
+          "amountMinor"
+        ]
+      },
+      "CreatePaymentDto": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "quoteId"
+        ]
+      },
+      "PayPaymentDto": {
+        "type": "object",
+        "properties": {
+          "providerToken": {
+            "type": "string",
+            "description": "Provider token. Use \"decline\" with the fake provider to simulate a failure."
+          }
+        }
+      },
+      "CompletePaymentDto": {
+        "type": "object",
+        "properties": {
+          "penaltyMinor": {
+            "type": "string",
+            "example": "0",
+            "description": "Penalty in minor units withheld from a deposit before the refund is computed."
+          }
+        }
+      },
+      "RefundPaymentDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "string",
+            "example": "2500",
+            "description": "Refund amount in integer minor units, as a decimal string."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "providerToken": {
+            "type": "string",
+            "description": "Provider token. Use \"decline\" with the fake provider to simulate a failure."
+          }
+        },
+        "required": [
+          "amountMinor"
+        ]
+      },
+      "EvaluatedFlagsDto": {
+        "type": "object",
+        "properties": {
+          "flags": {
+            "type": "object",
+            "description": "Map of known flag keys to their evaluated value for the caller. Unknown keys are omitted and disabled flags evaluate to false.",
+            "example": {
+              "new-adoption-flow": true
+            },
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          }
+        },
+        "required": [
+          "flags"
+        ]
+      },
+      "FeatureFlagDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "rolloutPercentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "targetRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "ADMIN",
+                "SHELTER",
+                "AUDITOR"
+              ]
+            }
+          },
+          "description": {
+            "type": "object",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "enabled",
+          "rolloutPercentage",
+          "targetRoles",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateFeatureFlagDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "new-adoption-flow",
+            "description": "Stable key used by clients to evaluate the flag."
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "rolloutPercentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0
+          },
+          "targetRoles": {
+            "type": "array",
+            "default": [],
+            "items": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "ADMIN",
+                "SHELTER",
+                "AUDITOR"
+              ]
+            }
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
+      "UpdateFeatureFlagDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "new-adoption-flow",
+            "description": "Stable key used by clients to evaluate the flag."
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "rolloutPercentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0
+          },
+          "targetRoles": {
+            "type": "array",
+            "default": [],
+            "items": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "ADMIN",
+                "SHELTER",
+                "AUDITOR"
+              ]
+            }
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
       },
       "ErrorDetailDto": {
         "type": "object",

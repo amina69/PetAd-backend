@@ -3,4 +3,4 @@ exclude-elements:
   - description
   - title
   - summary
-  - example
+  - examples

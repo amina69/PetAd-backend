@@ -16,13 +16,18 @@ import { HealthModule } from './health/health.module';
 import { LoggingModule } from './logging/logging.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { SanitizePipe } from './common/pipes/sanitize.pipe';
+import { TtlCacheModule } from './common/cache/ttl-cache.module';
 
 import { LoggingInterceptor } from './logging/logging.interceptor';
 import { JobsModule } from './jobs/jobs.module';
 import { AdminModule } from './admin/admin.module';
+import { AdminBulkModule } from './admin/bulk/bulk.module';
 import { EventLedgerModule } from './event-ledger/event-ledger.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { PaymentsModule } from './payments/payments.module';
+import { FlagsModule } from './flags/flags.module';
 import { configuration } from './config/configuration';
+import { MetricsModule } from './metrics/metrics.module';
 
 @Module({
   imports: [
@@ -44,6 +49,7 @@ import { configuration } from './config/configuration';
     //   }),
     // }),
 
+    MetricsModule,
     PrismaModule,
     PetsModule,
     AdoptionModule,
@@ -54,10 +60,14 @@ import { configuration } from './config/configuration';
     AuthModule,
     HealthModule,
     LoggingModule,
+    TtlCacheModule,
     JobsModule,
     AdminModule,
+    AdminBulkModule,
     EventLedgerModule,
     AnalyticsModule,
+    PaymentsModule,
+    FlagsModule,
   ],
 
   controllers: [AppController],
