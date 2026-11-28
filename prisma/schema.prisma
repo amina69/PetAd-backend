@@ -83,6 +83,7 @@ enum EventEntityType {
   ADOPTION
   CUSTODY
   ESCROW
+  ANCHOR
 }
 
 enum EventType {
@@ -113,6 +114,15 @@ enum EventType {
   USER_SUSPENDED
   USER_REINSTATED
   USER_DELETED
+  EVENTS_ANCHORED
+}
+
+enum AnchorBatchStatus {
+  OPEN
+  SUBMITTED
+  CONFIRMED
+  DISPUTED
+  FAILED
 }
 
 enum LogLevel {
@@ -226,8 +236,7 @@ model User {
 
   documents           Document[]
   passwordResetTokens PasswordResetToken[]
-   emailVerificationTokens EmailVerificationToken[]
-   sessions                Session[]
+  sessions            Session[]
 
   dataExports DataExport[]
 
@@ -323,7 +332,6 @@ model Adoption {
   escrow   Escrow? @relation(fields: [escrowId], references: [id])
 
   documents Document[]
-  payments  Payment[]
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
 
@@ -419,11 +427,16 @@ model EventLog {
   entityId   String          @map("entity_id")
   eventType  EventType       @map("event_type")
 
+  // One-based position within the aggregate stream. Allocated inside the
+  // append transaction under a PostgreSQL advisory lock.
+  sequenceNumber Int @default(0) @map("sequence_number")
+
   actorId String? @map("actor_id")
   actor   User?   @relation("ActorEvents", fields: [actorId], references: [id])
 
-  txHash      String? @map("tx_hash")
-  blockHeight Int?    @map("block_height")
+  txHash        String? @map("tx_hash")
+  blockHeight   Int?    @map("block_height")
+  anchorBatchId String? @map("anchor_batch_id")
 
   payload  Json
   metadata Json?
@@ -431,6 +444,7 @@ model EventLog {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([entityType, entityId])
+  @@index([entityId, sequenceNumber])
   @@index([eventType])
   @@index([createdAt])
   @@map("event_logs")
@@ -448,29 +462,51 @@ model Document {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  verificationStatus  DocumentVerificationStatus @default(PENDING)
-  verifiedAt          DateTime?
-  verifiedById        String?
-  verificationReason  String?
-
-  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
-  adoption     Adoption @relation(fields: [adoptionId], references: [id])
+  uploadedBy User     @relation(fields: [uploadedById], references: [id])
+  adoption   Adoption @relation(fields: [adoptionId], references: [id])
 
   @@index([verificationStatus])
   @@map("documents")
 }
 
-model FeatureFlag {
-  id                 String   @id @default(uuid())
-  key                String   @unique
-  enabled            Boolean  @default(false)
-  rolloutPercentage  Int      @default(0) @map("rollout_percentage")
-  targetRoles        UserRole[] @default([]) @map("target_roles")
-  description        String?
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+model AnchorBatch {
+  id         String            @id @default(cuid())
+  merkleRoot String?           @map("merkle_root")
+  status     AnchorBatchStatus @default(OPEN)
 
-  @@map("feature_flags")
+  txHash      String? @unique @map("tx_hash")
+  blockHeight Int?    @map("block_height")
+
+  leafCount Int @default(0) @map("leaf_count")
+
+  submittedAt   DateTime? @map("submitted_at")
+  confirmedAt   DateTime? @map("confirmed_at")
+  disputeReason String?   @map("dispute_reason")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  leaves AnchorBatchLeaf[]
+
+  @@index([status])
+  @@map("anchor_batches")
+}
+
+model AnchorBatchLeaf {
+  id      String      @id @default(cuid())
+  batchId String      @map("batch_id")
+  batch   AnchorBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  // One ledger event may be anchored at most once.
+  eventLogId String @unique @map("event_log_id")
+  eventHash  String @map("event_hash")
+  leafIndex  Int    @map("leaf_index")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([batchId])
+  @@index([eventHash])
+  @@map("anchor_batch_leaves")
 }
 
 model DataExport {

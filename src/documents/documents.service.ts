@@ -6,15 +6,15 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
-import { UserRole, EventEntityType, EventType } from '@prisma/client';
-import { EventsService } from '../events/events.service';
+import { UserRole } from '@prisma/client';
+import { UploadService } from './upload.service';
 
 @Injectable()
 export class DocumentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cloudinary: CloudinaryService,
-    private readonly eventsService: EventsService,
+    private readonly uploadService: UploadService,
   ) {}
 
   async findAll(status?: string) {
@@ -136,9 +136,12 @@ export class DocumentsService {
       );
     }
 
-    const hasVerified = adoption.documents.some((d: any) => d.status === 'VERIFIED');
-    const existingVersion = adoption.documents.length > 0 ? Math.max(...adoption.documents.map((d: any) => d.version || 1)) : 0;
-    const newVersion = hasVerified ? existingVersion + 1 : (adoption.documents.length > 0 ? existingVersion : 1);
+    // Validate every file by content before storing any of them, so a bad
+    // file in a batch cannot leave partially-uploaded documents behind.
+    const validatedFiles = await this.uploadService.validateAll(
+      files,
+      'document',
+    );
 
     const uploadedResults: {
       fileName: string;
@@ -148,17 +151,19 @@ export class DocumentsService {
       size: number;
     }[] = [];
 
-    for (const file of files) {
+    for (const file of validatedFiles) {
       const result = await this.cloudinary.uploadDocument(
         file.buffer,
         `adoptions/${adoptionId}`,
+        file.storageKey,
       );
 
       uploadedResults.push({
-        fileName: file.originalname,
+        // Display metadata only: sanitised and using the detected extension.
+        fileName: file.displayName,
         fileUrl: result.secure_url,
         publicId: result.public_id,
-        mimeType: file.mimetype,
+        mimeType: file.mimeType,
         size: file.size,
       });
     }

@@ -9,7 +9,6 @@ import {
   HttpCode,
   HttpStatus,
   UseInterceptors,
-  BadRequestException,
   UploadedFiles,
   InternalServerErrorException,
 } from '@nestjs/common';
@@ -126,23 +125,10 @@ export class AdoptionController {
   @CheckPolicy(PolicyAction.UPLOAD, PolicySubject.ADOPTION)
   @UseInterceptors(
     FilesInterceptor('files', 5, {
+      // Size is also enforced by UploadService from config; Multer stops
+      // oversized bodies before they are buffered in full.
       limits: {
         fileSize: parseInt(process.env.MAX_FILE_SIZE ?? '10485760'),
-      },
-      fileFilter: (req, file, cb) => {
-        const allowedTypes = [
-          'application/pdf',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        ];
-
-        if (!allowedTypes.includes(file.mimetype)) {
-          cb(
-            new BadRequestException('Only PDF and DOCX files are allowed'),
-            false,
-          );
-        } else {
-          cb(null, true);
-        }
       },
     }),
   )
