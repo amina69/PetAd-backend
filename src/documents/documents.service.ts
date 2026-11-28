@@ -130,6 +130,7 @@ export class DocumentsService {
 
     const adoption = await this.prisma.adoption.findUnique({
       where: { id: adoptionId },
+      include: { documents: true },
     });
 
     if (!adoption) {
@@ -146,6 +147,10 @@ export class DocumentsService {
         'You are not allowed to upload documents for this adoption',
       );
     }
+
+    const hasVerified = adoption.documents.some((d: any) => d.status === 'VERIFIED');
+    const existingVersion = adoption.documents.length > 0 ? Math.max(...adoption.documents.map((d: any) => d.version || 1)) : 0;
+    const newVersion = hasVerified ? existingVersion + 1 : (adoption.documents.length > 0 ? existingVersion : 1);
 
     const uploadedResults: {
       fileName: string;
@@ -172,11 +177,12 @@ export class DocumentsService {
       });
     }
 
-    const createdDocuments = await this.prisma.$transaction(
-      uploadedResults.map((doc) =>
-        this.prisma.document.create({
+    const createdDocuments = await this.prisma.$transaction(async (tx) => {
+      const docs: any[] = [];
+      for (const docData of uploadedResults) {
+        const newDoc = await tx.document.create({
           data: {
-            ...doc,
+            ...docData,
             uploadedById: userId,
             adoptionId,
             entityType: DocumentEntityType.ADOPTION,

@@ -14,6 +14,7 @@ import { LoginDto } from './dto/login.dto';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { EmailService } from '../email/email.service';
+import { EmailVerificationService } from './email-verification.service';
 
 @Injectable()
 export class AuthService {
@@ -38,6 +39,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly emailVerificationService: EmailVerificationService,
     @Optional()
     private readonly emailService?: EmailService,
   ) {}
@@ -107,6 +109,17 @@ export class AuthService {
         emailVerified: session.user.emailVerified,
       },
     };
+  }
+
+  async verifyEmail(token: string) {
+    return this.emailVerificationService.verify(token);
+  }
+
+  async resendVerificationEmail(userId?: string) {
+    if (!userId) {
+      throw new UnauthorizedException('Unauthorized');
+    }
+    return this.emailVerificationService.resend(userId);
   }
 
   async getCurrentUser(userId?: string) {

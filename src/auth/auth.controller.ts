@@ -8,6 +8,8 @@ import {
   Req,
   Res,
   UseGuards,
+  HttpException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
@@ -135,6 +137,62 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
   async logout() {
     return this.authService.logout();
+  }
+
+  @Post('email/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify email address with a token' })
+  @ApiResponse({ status: 200, description: 'Email verified successfully' })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid or expired verification token',
+  })
+  async verifyEmail(@Body() dto: VerifyEmailDto) {
+    return this.authService.verifyEmail(dto.token);
+  }
+
+  @Post('email/resend')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Re-send the email verification message' })
+  @ApiResponse({ status: 202, description: 'Verification email sent' })
+  @ApiResponse({ status: 409, description: 'Email already verified' })
+  @ApiResponse({
+    status: 429,
+    description: 'Cooldown active (Retry-After header set)',
+  })
+  async resendEmailVerification(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const user = req.user as { sub?: string; userId?: string } | undefined;
+    const userId = user?.userId ?? user?.sub;
+
+    if (!userId) {
+      throw new UnauthorizedException();
+    }
+
+    try {
+      return await this.authService.resendVerificationEmail(userId);
+    } catch (error) {
+      // Surface the cooldown as a Retry-After header, not just in the body.
+      if (error instanceof HttpException) {
+        const payload = error.getResponse();
+        if (
+          payload &&
+          typeof payload === 'object' &&
+          typeof (payload as { retryAfterSeconds?: unknown })
+            .retryAfterSeconds === 'number'
+        ) {
+          const { retryAfterSeconds } = payload as {
+            retryAfterSeconds: number;
+          };
+          res.setHeader('Retry-After', String(retryAfterSeconds));
+        }
+      }
+      throw error;
+    }
   }
 
   @Post('password/forgot')
