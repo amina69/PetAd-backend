@@ -36,7 +36,7 @@ export class AntiAbuseService {
 
   /** Analyse a newly created review and queue any signals for moderators. */
   async evaluateReview(reviewId: string): Promise<ProposedAbuseSignal[]> {
-    const review = await this.prisma.review.findUnique({
+    const review = await this.prisma.abuseReview.findUnique({
       where: { id: reviewId },
     });
     if (!review) {
@@ -44,7 +44,7 @@ export class AntiAbuseService {
     }
 
     const since = new Date(Date.now() - REVIEW_LOOKBACK_DAYS * DAY_MS);
-    const recent = await this.prisma.review.findMany({
+    const recent = await this.prisma.abuseReview.findMany({
       where: { createdAt: { gte: since } },
       orderBy: { createdAt: 'desc' },
       take: 2000,
@@ -123,7 +123,7 @@ export class AntiAbuseService {
     const signals = await this.getSignals(status ?? AbuseFlagStatus.PENDING);
     const reviewIds = [...new Set(signals.map((signal) => signal.reviewId).filter(Boolean))] as string[];
     const reviews = reviewIds.length
-      ? await this.prisma.review.findMany({
+      ? await this.prisma.abuseReview.findMany({
           where: { id: { in: reviewIds } },
           orderBy: { createdAt: 'desc' },
         })
@@ -161,7 +161,7 @@ export class AntiAbuseService {
 
     if (signal.reviewId) {
       if (resolution === AbuseFlagStatus.CONFIRMED) {
-        await this.prisma.review.update({
+        await this.prisma.abuseReview.update({
           where: { id: signal.reviewId },
           data: { status: ReviewStatus.HIDDEN, weight: 0 },
         });
@@ -174,7 +174,7 @@ export class AntiAbuseService {
           },
         });
         if (remaining === 0) {
-          await this.prisma.review.update({
+          await this.prisma.abuseReview.update({
             where: { id: signal.reviewId },
             data: { status: ReviewStatus.VISIBLE, weight: 1 },
           });
@@ -232,7 +232,7 @@ export class AntiAbuseService {
     });
 
     if (reviewIds.length) {
-      await this.prisma.review.updateMany({
+      await this.prisma.abuseReview.updateMany({
         where: { id: { in: reviewIds } },
         data: {
           status: ReviewStatus.FLAGGED,

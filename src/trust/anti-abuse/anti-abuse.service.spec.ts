@@ -32,7 +32,7 @@ describe('AntiAbuseService', () => {
   ];
 
   const mockPrisma = {
-    review: {
+    abuseReview: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
       updateMany: jest.fn(),
@@ -53,8 +53,8 @@ describe('AntiAbuseService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    mockPrisma.review.findUnique.mockResolvedValue(recentReviews[0]);
-    mockPrisma.review.findMany.mockResolvedValue(recentReviews);
+    mockPrisma.abuseReview.findUnique.mockResolvedValue(recentReviews[0]);
+    mockPrisma.abuseReview.findMany.mockResolvedValue(recentReviews);
     mockPrisma.adoption.findMany.mockResolvedValue([]);
     mockPrisma.custody.findMany.mockResolvedValue([]);
     mockPrisma.user.findMany.mockResolvedValue([
@@ -91,7 +91,7 @@ describe('AntiAbuseService', () => {
         ]),
       }),
     );
-    expect(mockPrisma.review.updateMany).toHaveBeenCalledWith({
+    expect(mockPrisma.abuseReview.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ['r1', 'r2'] } },
       data: { status: ReviewStatus.FLAGGED, weight: 0.2 },
     });
@@ -110,7 +110,7 @@ describe('AntiAbuseService', () => {
       status: AbuseFlagStatus.PENDING,
     };
     mockPrisma.abuseSignal.findMany.mockResolvedValue([signal]);
-    mockPrisma.review.findMany.mockResolvedValue([
+    mockPrisma.abuseReview.findMany.mockResolvedValue([
       { ...recentReviews[0], status: ReviewStatus.FLAGGED, weight: 0.2 },
     ]);
 
@@ -133,7 +133,7 @@ describe('AntiAbuseService', () => {
 
     await service.resolveSignal('signal-1', AbuseFlagStatus.CONFIRMED, 'admin-1');
 
-    expect(mockPrisma.review.update).toHaveBeenCalledWith({
+    expect(mockPrisma.abuseReview.update).toHaveBeenCalledWith({
       where: { id: 'r1' },
       data: { status: ReviewStatus.HIDDEN, weight: 0 },
     });
@@ -152,7 +152,7 @@ describe('AntiAbuseService', () => {
 
     await service.resolveSignal('signal-1', AbuseFlagStatus.DISMISSED, 'admin-1');
 
-    expect(mockPrisma.review.update).toHaveBeenCalledWith({
+    expect(mockPrisma.abuseReview.update).toHaveBeenCalledWith({
       where: { id: 'r1' },
       data: { status: ReviewStatus.VISIBLE, weight: 1 },
     });

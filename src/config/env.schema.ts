@@ -45,6 +45,20 @@ export interface RawEnvConfig {
   TRUST_ABUSE_AGREEMENT_THRESHOLD: number;
   TRUST_ABUSE_FLAGGED_WEIGHT: number;
   TRUST_ABUSE_SIGNAL_SALT: string;
+  TRUST_ALGORITHM_VERSION: string;
+  TRUST_BASE_SCORE: number;
+  TRUST_HALF_LIFE_DAYS: number;
+  TRUST_MINIMUM_VOLUME: number;
+  TRUST_DIMINISHING_RATE: number;
+  TRUST_WEIGHT_COMPLETION: number;
+  TRUST_WEIGHT_POSITIVE_REVIEW: number;
+  TRUST_WEIGHT_NEUTRAL_REVIEW: number;
+  TRUST_WEIGHT_NEGATIVE_REVIEW: number;
+  TRUST_WEIGHT_VIOLATION: number;
+  TRUST_WEIGHT_DISPUTE_OPENED: number;
+  TRUST_WEIGHT_DISPUTE_FAVOUR: number;
+  TRUST_WEIGHT_DISPUTE_AGAINST: number;
+  TRUST_WEIGHT_DOCUMENT_VERIFIED: number;
   PAYMENTS_FEE_RATE_BPS: number;
   PAYMENTS_RECEIPT_DIR: string;
   PAYMENTS_RECEIPT_URL_TTL_SECONDS: number;
@@ -118,6 +132,16 @@ export interface AppConfig {
     agreementThreshold: number;
     flaggedWeight: number;
     signalSalt: string;
+  };
+  trust: {
+    scoring: {
+      version: string;
+      baseScore: number;
+      halfLifeDays: number;
+      minimumVolume: number;
+      diminishingRate: number;
+      weights: Record<string, number>;
+    };
   };
   payments: {
     feeRateBps: RawEnvConfig['PAYMENTS_FEE_RATE_BPS'];
@@ -228,6 +252,21 @@ export const envSchema = Joi.object<RawEnvConfig>({
   TRUST_ABUSE_AGREEMENT_THRESHOLD: Joi.number().integer().min(2).default(3),
   TRUST_ABUSE_FLAGGED_WEIGHT: Joi.number().min(0).max(1).default(0.2),
   TRUST_ABUSE_SIGNAL_SALT: Joi.string().default('petad-trust-signals'),
+
+  TRUST_ALGORITHM_VERSION: Joi.string().default('trust-v1'),
+  TRUST_BASE_SCORE: Joi.number().min(0).max(100).default(50),
+  TRUST_HALF_LIFE_DAYS: Joi.number().positive().default(180),
+  TRUST_MINIMUM_VOLUME: Joi.number().min(0).default(8),
+  TRUST_DIMINISHING_RATE: Joi.number().min(0).max(1).default(0.35),
+  TRUST_WEIGHT_COMPLETION: Joi.number().default(6),
+  TRUST_WEIGHT_POSITIVE_REVIEW: Joi.number().default(5),
+  TRUST_WEIGHT_NEUTRAL_REVIEW: Joi.number().default(1),
+  TRUST_WEIGHT_NEGATIVE_REVIEW: Joi.number().default(-12),
+  TRUST_WEIGHT_VIOLATION: Joi.number().default(-18),
+  TRUST_WEIGHT_DISPUTE_OPENED: Joi.number().default(-6),
+  TRUST_WEIGHT_DISPUTE_FAVOUR: Joi.number().default(2),
+  TRUST_WEIGHT_DISPUTE_AGAINST: Joi.number().default(-10),
+  TRUST_WEIGHT_DOCUMENT_VERIFIED: Joi.number().default(2),
 
   PAYMENTS_FEE_RATE_BPS: Joi.number().integer().min(0).max(10000).default(250),
   PAYMENTS_RECEIPT_DIR: Joi.string().default('./storage/receipts'),

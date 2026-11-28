@@ -42,6 +42,11 @@ export function approvalReducer(
     case EventType.CUSTODY_CANCELLED:
     case EventType.USER_SUSPENDED:
     case EventType.USER_REINSTATED:
+    case EventType.DISPUTE_OPENED:
+    case EventType.DISPUTE_RESOLVED_IN_FAVOUR:
+    case EventType.DISPUTE_RESOLVED_AGAINST:
+    case EventType.DOCUMENT_VERIFIED:
+    case EventType.REVIEW_CREATED:
       return state;
     default: {
       const _exhaustiveCheck: never = event.eventType;

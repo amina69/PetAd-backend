@@ -62,7 +62,7 @@ export class ReviewService {
     }
 
     const salt = this.configService.get<string>('trustAbuse.signalSalt') ?? 'petad-trust-signals';
-    const review = await this.prisma.review.create({
+    const review = await this.prisma.abuseReview.create({
       data: {
         reviewerId,
         revieweeId: input.revieweeId,
@@ -75,11 +75,11 @@ export class ReviewService {
     });
 
     await this.antiAbuse.evaluateReview(review.id);
-    return this.prisma.review.findUnique({ where: { id: review.id } });
+    return this.prisma.abuseReview.findUnique({ where: { id: review.id } });
   }
 
   async listForUser(userId: string) {
-    return this.prisma.review.findMany({
+    return this.prisma.abuseReview.findMany({
       where: {
         revieweeId: userId,
         status: { not: 'HIDDEN' },

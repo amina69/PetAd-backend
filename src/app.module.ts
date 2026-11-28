@@ -26,6 +26,7 @@ import { FeesModule } from './payments/fees/fees.module';
 import { PaymentsReportsModule } from './payments/reports/payments-reports.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { TrustModule } from './trust/trust.module';
+import { ReviewsModule } from './reviews/reviews.module';
 import { PaymentsModule } from './payments/payments.module';
 import { FlagsModule } from './flags/flags.module';
 import { configuration } from './config/configuration';
@@ -71,6 +72,7 @@ import { MetricsModule } from './metrics/metrics.module';
     PaymentsReportsModule,
     WebhooksModule,
     TrustModule,
+    ReviewsModule,
     PaymentsModule,
     FlagsModule,
   ],

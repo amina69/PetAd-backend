@@ -13,7 +13,7 @@ export class TrustScoreService {
    */
   async calculate(userId: string): Promise<number> {
     const [reviews, user] = await Promise.all([
-      this.prisma.review.findMany({
+      this.prisma.abuseReview.findMany({
         where: {
           revieweeId: userId,
           status: { in: ['VISIBLE', 'FLAGGED'] },

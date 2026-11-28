@@ -73,7 +73,7 @@ CREATE TABLE "webhook_events" (
     CONSTRAINT "webhook_events_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE "reviews" (
+CREATE TABLE "abuse_reviews" (
     "id" TEXT NOT NULL,
     "reviewer_id" TEXT NOT NULL,
     "reviewee_id" TEXT NOT NULL,
@@ -86,7 +86,7 @@ CREATE TABLE "reviews" (
     "weight" DOUBLE PRECISION NOT NULL DEFAULT 1,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "reviews_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "abuse_reviews_pkey" PRIMARY KEY ("id")
 );
 
 CREATE TABLE "abuse_signals" (
@@ -119,9 +119,9 @@ CREATE INDEX "payment_ledger_entries_currency_occurred_at_idx" ON "payment_ledge
 CREATE INDEX "revenue_report_jobs_status_created_at_idx" ON "revenue_report_jobs"("status", "created_at");
 CREATE UNIQUE INDEX "webhook_events_provider_event_id_key" ON "webhook_events"("provider", "event_id");
 CREATE INDEX "webhook_events_status_received_at_idx" ON "webhook_events"("status", "received_at");
-CREATE INDEX "reviews_reviewee_id_status_idx" ON "reviews"("reviewee_id", "status");
-CREATE INDEX "reviews_reviewer_id_idx" ON "reviews"("reviewer_id");
-CREATE INDEX "reviews_created_at_idx" ON "reviews"("created_at");
+CREATE INDEX "abuse_reviews_reviewee_id_status_idx" ON "abuse_reviews"("reviewee_id", "status");
+CREATE INDEX "abuse_reviews_reviewer_id_idx" ON "abuse_reviews"("reviewer_id");
+CREATE INDEX "abuse_reviews_created_at_idx" ON "abuse_reviews"("created_at");
 CREATE INDEX "abuse_signals_status_created_at_idx" ON "abuse_signals"("status", "created_at");
 CREATE INDEX "abuse_signals_review_id_idx" ON "abuse_signals"("review_id");
 CREATE INDEX "abuse_signals_type_idx" ON "abuse_signals"("type");
