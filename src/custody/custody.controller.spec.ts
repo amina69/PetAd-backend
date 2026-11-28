@@ -2,12 +2,14 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RequireVerifiedEmailGuard } from '../auth/guards/require-verified-email.guard';
 import { CustodyController } from './custody.controller';
 import { CustodyService } from './custody.service';
 import type { CreateCustodyDto } from './dto/create-custody.dto';
 import type { CustodyResponseDto } from './dto/custody-response.dto';
 import type { CurrentUserPayload } from '../auth/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
+import { REQUIRE_VERIFIED_EMAIL_KEY } from '../auth/decorators/require-verified-email.decorator';
 
 describe('CustodyController request validation', () => {
   let app: INestApplication;
@@ -28,6 +30,8 @@ describe('CustodyController request validation', () => {
           return true;
         },
       })
+      .overrideGuard(RequireVerifiedEmailGuard)
+      .useValue({ canActivate: () => true })
       .compile();
 
     app = module.createNestApplication();
@@ -110,6 +114,12 @@ describe('CustodyController', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('requires a verified email to create a custody agreement', () => {
+    expect(
+      Reflect.getMetadata(REQUIRE_VERIFIED_EMAIL_KEY, controller.createCustody),
+    ).toBe(true);
   });
 
   it('should be defined', () => {
