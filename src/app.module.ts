@@ -22,8 +22,9 @@ import { JobsModule } from './jobs/jobs.module';
 import { AdminModule } from './admin/admin.module';
 import { AdminBulkModule } from './admin/bulk/bulk.module';
 import { EventLedgerModule } from './event-ledger/event-ledger.module';
-import { PaymentsModule } from './payments/payments.module';
-import { FlagsModule } from './flags/flags.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { DisputesModule } from './disputes/disputes.module';
+import { RealtimeModule } from './realtime/realtime.module';
 import { configuration } from './config/configuration';
 import { MetricsModule } from './metrics/metrics.module';
 
@@ -63,8 +64,9 @@ import { MetricsModule } from './metrics/metrics.module';
     AdminModule,
     AdminBulkModule,
     EventLedgerModule,
-    PaymentsModule,
-    FlagsModule,
+    NotificationsModule,
+    DisputesModule,
+    RealtimeModule,
   ],
 
   controllers: [AppController],

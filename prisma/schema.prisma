@@ -121,44 +121,40 @@ enum LogLevel {
   ERROR
 }
 
-enum PaymentPurpose {
-  DEPOSIT
-  FEE
-  TOPUP
-  REFUND
+enum NotificationType {
+  ADOPTION_UPDATE
+  CUSTODY_UPDATE
+  ESCROW_UPDATE
+  DISPUTE_UPDATE
+  MESSAGE
+  SYSTEM
+  MARKETING
+  SECURITY_PASSWORD_CHANGED
+  SECURITY_2FA
+  SECURITY_NEW_DEVICE
 }
 
-enum PaymentStatus {
-  PENDING
-  PAID
-  FAILED
-  REFUNDED
-  PARTIALLY_REFUNDED
-}
-
-enum PaymentLineDirection {
-  DEBIT
-  CREDIT
-}
-
-enum PaymentLineType {
-  PRINCIPAL
-  FEE
-  TAX
-  PENALTY
-  REFUND
-}
-
-enum RefundStatus {
-  PENDING
-  COMPLETED
-  FAILED
-}
-
-enum DocumentVerificationStatus {
-  PENDING
-  VERIFIED
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
   REJECTED
+}
+
+enum DisputeReason {
+  NOT_AS_DESCRIBED
+  NO_SHOW
+  PET_UNWELL
+  DAMAGE
+  PAYMENT
+  FRAUD
+  OTHER
+}
+
+enum DisputeEntityType {
+  ADOPTION
+  CUSTODY
+  ESCROW
 }
 
 // ─── Models ──────────────────────────────────────────────
@@ -231,8 +227,12 @@ model User {
 
   dataExports DataExport[]
 
-  payments      Payment[]      @relation("UserPayments")
-  paymentQuotes PaymentQuote[] @relation("UserPaymentQuotes")
+  notifications            Notification[]
+  notificationPreferences  NotificationPreference[]
+
+  disputesRaised     Dispute[] @relation("DisputesRaised")
+  disputesAgainst    Dispute[] @relation("DisputesAgainst")
+  disputesAssigned   Dispute[] @relation("DisputesAssigned")
 
   @@index([status])
   @@index([createdAt])
@@ -492,135 +492,74 @@ model DataExport {
   @@map("data_exports")
 }
 
-// ─── Payments (Epic P) ───────────────────────────────────
-//
-// All monetary amounts are stored as integer minor units (BigInt) to keep
-// money arithmetic exact — floating point is never used for money.
+model Notification {
+  id     String           @id @default(uuid())
+  userId String           @map("user_id")
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type   NotificationType
 
-model PaymentQuote {
-  id       String         @id @default(uuid())
-  userId   String         @map("user_id")
-  user     User           @relation("UserPaymentQuotes", fields: [userId], references: [id])
-  purpose  PaymentPurpose
-  currency String         @default("XLM")
+  title String
+  body  String
+  data  Json?
 
-  amountMinor BigInt @map("amount_minor")
-  feeRateBps  Int    @map("fee_rate_bps")
-  feeMinor    BigInt @map("fee_minor")
-  totalMinor  BigInt @map("total_minor")
+  // `isRead` is never stored: the API derives it from `readAt` so the two
+  // can never disagree.
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
 
-  escrowId   String? @map("escrow_id")
-  custodyId  String? @map("custody_id")
-  adoptionId String? @map("adoption_id")
-
-  expiresAt  DateTime  @map("expires_at")
-  consumedAt DateTime? @map("consumed_at")
-  createdAt  DateTime  @default(now()) @map("created_at")
-
-  @@index([userId, createdAt])
-  @@map("payment_quotes")
+  // Cursor pagination is ordered by (createdAt DESC, id DESC).
+  @@index([userId, createdAt, id])
+  @@index([userId, readAt])
+  @@index([userId, type])
+  @@map("notifications")
 }
 
-model Payment {
-  id      String         @id @default(uuid())
-  userId  String         @map("user_id")
-  user    User           @relation("UserPayments", fields: [userId], references: [id])
-  purpose PaymentPurpose
+model NotificationPreference {
+  id     String           @id @default(uuid())
+  userId String           @map("user_id")
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type   NotificationType
 
-  amountMinor BigInt        @map("amount_minor")
-  currency    String        @default("XLM")
-  status      PaymentStatus @default(PENDING)
-
-  // Rate snapshot captured at quote time so later fee changes never
-  // retroactively alter a payment.
-  feeRateBps Int    @map("fee_rate_bps")
-  feeMinor   BigInt @map("fee_minor")
-
-  refundedAmountMinor    BigInt    @default(0) @map("refunded_amount_minor")
-  settlementRefundMinor  BigInt?   @map("settlement_refund_minor")
-  settlementPenaltyMinor BigInt?   @map("settlement_penalty_minor")
-  settlementFeeMinor     BigInt?   @map("settlement_fee_minor")
-  settledAt              DateTime? @map("settled_at")
-
-  escrowId   String?   @map("escrow_id")
-  escrow     Escrow?   @relation(fields: [escrowId], references: [id])
-  custodyId  String?   @map("custody_id")
-  custody    Custody?  @relation(fields: [custodyId], references: [id])
-  adoptionId String?   @map("adoption_id")
-  adoption   Adoption? @relation(fields: [adoptionId], references: [id])
-
-  externalRef String?   @unique @map("external_ref")
-  txHash      String?   @map("tx_hash")
-  paidAt      DateTime? @map("paid_at")
-
-  lines   PaymentLine[]
-  refunds Refund[]
-  receipt Receipt?
+  inApp Boolean @default(true) @map("in_app")
+  email Boolean @default(true)
+  push  Boolean @default(true)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  @@index([userId, createdAt])
-  @@index([status])
-  @@index([escrowId])
-  @@index([custodyId])
-  @@index([adoptionId])
-  @@map("payments")
+  @@unique([userId, type])
+  @@map("notification_preferences")
 }
 
-// Double-entry-style ledger lines. Every posting must balance:
-// sum(DEBIT) == sum(CREDIT) == Payment.amountMinor.
-model PaymentLine {
-  id        String  @id @default(uuid())
-  paymentId String  @map("payment_id")
-  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+model Dispute {
+  id         String            @id @default(uuid())
+  status     DisputeStatus     @default(OPEN)
+  reason     DisputeReason
+  entityType DisputeEntityType @map("entity_type")
+  entityId   String            @map("entity_id")
 
-  account     String
-  direction   PaymentLineDirection
-  type        PaymentLineType
-  amountMinor BigInt               @map("amount_minor")
-  currency    String
   description String?
 
-  createdAt DateTime @default(now()) @map("created_at")
+  raisedById String @map("raised_by_id")
+  raisedBy   User   @relation("DisputesRaised", fields: [raisedById], references: [id])
 
-  @@index([paymentId])
-  @@map("payment_lines")
-}
+  // The other party. Nullable because some disputes are platform-level.
+  respondentId String? @map("respondent_id")
+  respondent   User?   @relation("DisputesAgainst", fields: [respondentId], references: [id])
 
-model Refund {
-  id        String  @id @default(uuid())
-  paymentId String  @map("payment_id")
-  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  assigneeId String? @map("assignee_id")
+  assignee   User?   @relation("DisputesAssigned", fields: [assigneeId], references: [id])
 
-  amountMinor BigInt       @map("amount_minor")
-  currency    String
-  status      RefundStatus @default(PENDING)
-  reason      String?
+  resolvedAt DateTime? @map("resolved_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
 
-  externalRef String? @unique @map("external_ref")
-  txHash      String? @map("tx_hash")
-  createdById String? @map("created_by_id")
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@index([paymentId])
-  @@map("refunds")
-}
-
-model Receipt {
-  id        String  @id @default(uuid())
-  paymentId String  @unique @map("payment_id")
-  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-
-  receiptNumber    BigInt @unique @map("receipt_number")
-  verificationCode String @unique @map("verification_code")
-  filePath         String @map("file_path")
-  contentHash      String @map("content_hash")
-
-  issuedAt  DateTime @default(now()) @map("issued_at")
-  createdAt DateTime @default(now()) @map("created_at")
-
-  @@map("receipts")
+  @@index([status])
+  @@index([reason])
+  @@index([entityType, entityId])
+  @@index([raisedById])
+  @@index([respondentId])
+  @@index([assigneeId])
+  @@index([createdAt])
+  @@map("disputes")
 }
