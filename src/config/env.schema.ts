@@ -49,6 +49,12 @@ export interface RawEnvConfig {
   TRUST_WEIGHT_DISPUTE_FAVOUR: number;
   TRUST_WEIGHT_DISPUTE_AGAINST: number;
   TRUST_WEIGHT_DOCUMENT_VERIFIED: number;
+  PAYMENTS_FEE_RATE_BPS: number;
+  PAYMENTS_RECEIPT_DIR: string;
+  PAYMENTS_RECEIPT_URL_TTL_SECONDS: number;
+  PAYMENTS_RECEIPT_SIGNING_SECRET?: string;
+  METRICS_USERNAME?: string;
+  METRICS_PASSWORD?: string;
 }
 
 /**
@@ -106,6 +112,13 @@ export interface AppConfig {
       weights: Record<string, number>;
     };
   };
+  payments: {
+    feeRateBps: RawEnvConfig['PAYMENTS_FEE_RATE_BPS'];
+    receiptDir: RawEnvConfig['PAYMENTS_RECEIPT_DIR'];
+    receiptUrlTtlSeconds: RawEnvConfig['PAYMENTS_RECEIPT_URL_TTL_SECONDS'];
+    receiptSigningSecret?: RawEnvConfig['PAYMENTS_RECEIPT_SIGNING_SECRET'];
+  };
+  metrics: { username?: string; password?: string };
 }
 
 /**
@@ -208,4 +221,16 @@ export const envSchema = Joi.object<RawEnvConfig>({
   TRUST_WEIGHT_DISPUTE_FAVOUR: Joi.number().default(2),
   TRUST_WEIGHT_DISPUTE_AGAINST: Joi.number().default(-10),
   TRUST_WEIGHT_DOCUMENT_VERIFIED: Joi.number().default(2),
+
+  PAYMENTS_FEE_RATE_BPS: Joi.number().integer().min(0).max(10000).default(250),
+  PAYMENTS_RECEIPT_DIR: Joi.string().default('./storage/receipts'),
+  PAYMENTS_RECEIPT_URL_TTL_SECONDS: Joi.number()
+    .integer()
+    .min(30)
+    .max(86400)
+    .default(300),
+  PAYMENTS_RECEIPT_SIGNING_SECRET: Joi.string().min(32).optional(),
+
+  METRICS_USERNAME: Joi.string().empty('').min(1).optional(),
+  METRICS_PASSWORD: Joi.string().empty('').min(16).optional(),
 }).options({ abortEarly: false, allowUnknown: true });
