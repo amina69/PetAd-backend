@@ -1,8 +1,15 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { TrustScoringWeights } from './scoring/trust-scoring.types';
 import { PrismaModule } from '../prisma/prisma.module';
+import { LoggingModule } from '../logging/logging.module';
 import { EventsModule } from '../events/events.module';
+import { AntiAbuseDetector } from './anti-abuse/anti-abuse.detector';
+import { AntiAbuseService } from './anti-abuse/anti-abuse.service';
+import { ReviewService } from './anti-abuse/review.service';
+import { TrustScoreService as AntiAbuseTrustScoreService } from './anti-abuse/trust-score.service';
+import { ReviewsController as AntiAbuseReviewsController } from './anti-abuse/reviews.controller';
+import { TrustAdminController as AntiAbuseTrustAdminController } from './anti-abuse/trust-admin.controller';
+import type { TrustScoringWeights } from './scoring/trust-scoring.types';
 import {
   DEFAULT_TRUST_SCORING_CONFIG,
   mergeTrustScoringConfig,
@@ -23,9 +30,19 @@ import { TrustAdminController } from './trust-admin.controller';
 import { VerificationController } from './verification.controller';
 
 @Module({
-  imports: [PrismaModule, EventsModule],
-  controllers: [TrustController, TrustAdminController, VerificationController],
+  imports: [PrismaModule, LoggingModule, EventsModule],
+  controllers: [
+    AntiAbuseReviewsController,
+    AntiAbuseTrustAdminController,
+    TrustController,
+    TrustAdminController,
+    VerificationController,
+  ],
   providers: [
+    AntiAbuseDetector,
+    AntiAbuseService,
+    ReviewService,
+    AntiAbuseTrustScoreService,
     {
       provide: TRUST_SCORING_CONFIG,
       inject: [ConfigService],
@@ -78,6 +95,9 @@ import { VerificationController } from './verification.controller';
     TrustRecomputeScheduler,
   ],
   exports: [
+    AntiAbuseService,
+    ReviewService,
+    AntiAbuseTrustScoreService,
     TrustScoringService,
     TrustProofService,
     TrustProjectionService,
