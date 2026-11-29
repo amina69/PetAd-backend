@@ -7,7 +7,6 @@ import {
   HttpStatus,
   Param,
   Patch,
-  Post,
   Query,
   Req,
   UnauthorizedException,
@@ -26,7 +25,6 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/enums/role.enum';
 import { ReviewModerationService } from './review-moderation.service';
-import { ReportReviewDto } from './dto/report-review.dto';
 import { ModerateReviewDto } from './dto/moderate-review.dto';
 import { ModerationQueueDto } from './dto/moderation-queue.dto';
 
@@ -47,30 +45,6 @@ function actorId(req: AuthRequest): string {
 @Controller('reviews')
 export class ReviewModerationController {
   constructor(private readonly moderationService: ReviewModerationService) {}
-
-  /**
-   * POST /reviews/:id/report
-   * Any authenticated user can report a review once.
-   */
-  @Post(':id/report')
-  @HttpCode(HttpStatus.CREATED)
-  @UseGuards(JwtAuthGuard)
-  @ApiOperation({
-    summary: 'Report a review',
-    description:
-      'A user can report the same review only once; duplicate reports are ' +
-      'ignored and reported back as `duplicate: true`.',
-  })
-  @ApiParam({ name: 'id', description: 'Review ID' })
-  @ApiResponse({ status: 201, description: 'Report queued for moderation' })
-  @ApiResponse({ status: 404, description: 'Review not found' })
-  report(
-    @Req() req: AuthRequest,
-    @Param('id') reviewId: string,
-    @Body() dto: ReportReviewDto,
-  ) {
-    return this.moderationService.report(reviewId, actorId(req), dto);
-  }
 
   /**
    * GET /reviews/moderation/queue

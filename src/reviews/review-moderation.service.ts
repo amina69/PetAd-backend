@@ -4,17 +4,31 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, ReviewStatus } from '@prisma/client';
+import {
+  EventEntityType,
+  EventType,
+  Prisma,
+  ReviewReportStatus,
+  ReviewStatus,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { TrustProjectionService } from '../trust/trust-projection.service';
 import { ReviewSummaryService } from './review-summary.service';
 import { ModerationQueueDto } from './dto/moderation-queue.dto';
-import { ReportReviewDto } from './dto/report-review.dto';
 
 export type ModerationAction = 'HIDE' | 'RESTORE' | 'DELETE';
 
+/**
+ * Review moderation on top of the review service.
+ *
+ * Reporting a review is handled by `ReviewsService.report`; this service owns
+ * the admin side: the queue of open reports and the hide/restore/delete
+ * decisions. Moderation never deletes content, it moves a review between
+ * statuses so the decision stays auditable, and it keeps the subject's rating
+ * summary and badge inputs in sync.
+ */
 @Injectable()
 export class ReviewModerationService {
   private readonly logger = new Logger(ReviewModerationService.name);
@@ -27,84 +41,11 @@ export class ReviewModerationService {
     private readonly trustProjection: TrustProjectionService,
   ) {}
 
-  /**
-   * Files a report. A user can only report the same review once; duplicates
-   * are ignored rather than rejected so retries stay idempotent.
-   */
-  async report(reviewId: string, reporterId: string, dto: ReportReviewDto) {
-    const review = await this.prisma.review.findUnique({
-      where: { id: reviewId },
-      select: { id: true, status: true },
-    });
-
-    if (!review || review.status === ReviewStatus.DELETED) {
-      throw new NotFoundException('Review not found');
-    }
-
-    const reason = (dto.reason ?? '').trim();
-
-    const existing = await this.prisma.reviewReport.findUnique({
-      where: { reviewId_reporterId: { reviewId, reporterId } },
-    });
-
-    if (existing) {
-      return {
-        id: existing.id,
-        reviewId,
-        status: existing.status,
-        duplicate: true,
-        message: 'This review has already been reported by you',
-      };
-    }
-
-    try {
-      const report = await this.prisma.reviewReport.create({
-        data: { reviewId, reporterId, reason },
-      });
-
-      await this.events.logEvent({
-        entityType: 'REVIEW',
-        entityId: reviewId,
-        eventType: 'REVIEW_REPORTED',
-        actorId: reporterId,
-        payload: { reportId: report.id, reason },
-      });
-
-      return {
-        id: report.id,
-        reviewId,
-        status: report.status,
-        duplicate: false,
-        message: 'Report received and queued for moderation',
-      };
-    } catch (error) {
-      // Unique constraint: a concurrent duplicate report.
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        const report = await this.prisma.reviewReport.findUnique({
-          where: { reviewId_reporterId: { reviewId, reporterId } },
-        });
-
-        return {
-          id: report?.id ?? null,
-          reviewId,
-          status: report?.status ?? null,
-          duplicate: true,
-          message: 'This review has already been reported by you',
-        };
-      }
-
-      throw error;
-    }
-  }
-
   /** Admin queue of reported reviews. */
   async queue(query: ModerationQueueDto) {
     const page = query.page ?? 1;
     const limit = Math.min(query.limit ?? 20, 100);
-    const status = query.status ?? 'OPEN';
+    const status = query.status ?? ReviewReportStatus.OPEN;
 
     const where: Prisma.ReviewReportWhereInput = { status };
 
@@ -119,9 +60,10 @@ export class ReviewModerationService {
             select: {
               id: true,
               rating: true,
-              comment: true,
+              title: true,
+              body: true,
               status: true,
-              authorId: true,
+              reviewerId: true,
               subjectId: true,
               createdAt: true,
             },
@@ -135,6 +77,7 @@ export class ReviewModerationService {
       data: reports.map((report) => ({
         id: report.id,
         reason: report.reason,
+        details: report.details,
         status: report.status,
         createdAt: report.createdAt,
         reporterId: report.reporterId,
@@ -160,7 +103,7 @@ export class ReviewModerationService {
   }
 
   /**
-   * Deletes a review from public view. The row and its content are retained
+   * Removes a review from public view. The row and its content are retained
    * (status DELETED) so moderation remains auditable.
    */
   async remove(reviewId: string, moderatorId: string, reason: string) {
@@ -180,7 +123,7 @@ export class ReviewModerationService {
       select: {
         id: true,
         status: true,
-        authorId: true,
+        reviewerId: true,
         subjectId: true,
       },
     });
@@ -218,9 +161,9 @@ export class ReviewModerationService {
 
     if (action !== 'RESTORE') {
       await this.prisma.reviewReport.updateMany({
-        where: { reviewId, status: 'OPEN' },
+        where: { reviewId, status: ReviewReportStatus.OPEN },
         data: {
-          status: 'RESOLVED',
+          status: ReviewReportStatus.RESOLVED,
           resolvedById: moderatorId,
           resolutionNote: reason,
           resolvedAt: new Date(),
@@ -230,18 +173,18 @@ export class ReviewModerationService {
 
     // Hidden/deleted reviews must no longer influence the public rating, and
     // the trust inputs (badges) are refreshed for the review subject.
-    const summary = await this.summary.recompute(review.subjectId);
+    const ratingSummary = await this.summary.recompute(review.subjectId);
     await this.trustProjection.recalculate(review.subjectId);
 
     const eventType =
       action === 'HIDE'
-        ? 'REVIEW_HIDDEN'
+        ? EventType.REVIEW_HIDDEN
         : action === 'RESTORE'
-          ? 'REVIEW_RESTORED'
-          : 'REVIEW_DELETED';
+          ? EventType.REVIEW_RESTORED
+          : EventType.REVIEW_DELETED;
 
     await this.events.logEvent({
-      entityType: 'REVIEW',
+      entityType: EventEntityType.REVIEW,
       entityId: reviewId,
       eventType,
       actorId: moderatorId,
@@ -258,7 +201,7 @@ export class ReviewModerationService {
       DELETE: 'removed',
     };
 
-    await this.notifications.notifyUser(review.authorId, {
+    await this.notifications.notifyUser(review.reviewerId, {
       subject: `Your review was ${outcomeText[action]}`,
       text: `A moderator ${outcomeText[action]} your review. Reason: ${reason}`,
     });
@@ -273,7 +216,7 @@ export class ReviewModerationService {
       moderationReason: updated.moderationReason,
       moderatedAt: updated.moderatedAt,
       subjectId: review.subjectId,
-      ratingSummary: summary,
+      ratingSummary,
     };
   }
 }

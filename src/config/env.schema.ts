@@ -35,6 +35,26 @@ export interface RawEnvConfig {
   TRUST_PROXY: boolean;
   LOG_LEVEL: 'debug' | 'info' | 'warn' | 'error';
   SENTRY_DSN?: string;
+  TRUST_ALGORITHM_VERSION: string;
+  TRUST_BASE_SCORE: number;
+  TRUST_HALF_LIFE_DAYS: number;
+  TRUST_MINIMUM_VOLUME: number;
+  TRUST_DIMINISHING_RATE: number;
+  TRUST_WEIGHT_COMPLETION: number;
+  TRUST_WEIGHT_POSITIVE_REVIEW: number;
+  TRUST_WEIGHT_NEUTRAL_REVIEW: number;
+  TRUST_WEIGHT_NEGATIVE_REVIEW: number;
+  TRUST_WEIGHT_VIOLATION: number;
+  TRUST_WEIGHT_DISPUTE_OPENED: number;
+  TRUST_WEIGHT_DISPUTE_FAVOUR: number;
+  TRUST_WEIGHT_DISPUTE_AGAINST: number;
+  TRUST_WEIGHT_DOCUMENT_VERIFIED: number;
+  PAYMENTS_FEE_RATE_BPS: number;
+  PAYMENTS_RECEIPT_DIR: string;
+  PAYMENTS_RECEIPT_URL_TTL_SECONDS: number;
+  PAYMENTS_RECEIPT_SIGNING_SECRET?: string;
+  METRICS_USERNAME?: string;
+  METRICS_PASSWORD?: string;
 }
 
 /**
@@ -82,6 +102,23 @@ export interface AppConfig {
   trustProxy: RawEnvConfig['TRUST_PROXY'];
   logLevel: RawEnvConfig['LOG_LEVEL'];
   sentryDsn?: RawEnvConfig['SENTRY_DSN'];
+  trust: {
+    scoring: {
+      version: string;
+      baseScore: number;
+      halfLifeDays: number;
+      minimumVolume: number;
+      diminishingRate: number;
+      weights: Record<string, number>;
+    };
+  };
+  payments: {
+    feeRateBps: RawEnvConfig['PAYMENTS_FEE_RATE_BPS'];
+    receiptDir: RawEnvConfig['PAYMENTS_RECEIPT_DIR'];
+    receiptUrlTtlSeconds: RawEnvConfig['PAYMENTS_RECEIPT_URL_TTL_SECONDS'];
+    receiptSigningSecret?: RawEnvConfig['PAYMENTS_RECEIPT_SIGNING_SECRET'];
+  };
+  metrics: { username?: string; password?: string };
 }
 
 /**
@@ -169,4 +206,31 @@ export const envSchema = Joi.object<RawEnvConfig>({
     .default('info'),
 
   SENTRY_DSN: Joi.string().uri().optional(),
+
+  TRUST_ALGORITHM_VERSION: Joi.string().default('trust-v1'),
+  TRUST_BASE_SCORE: Joi.number().min(0).max(100).default(50),
+  TRUST_HALF_LIFE_DAYS: Joi.number().positive().default(180),
+  TRUST_MINIMUM_VOLUME: Joi.number().min(0).default(8),
+  TRUST_DIMINISHING_RATE: Joi.number().min(0).max(1).default(0.35),
+  TRUST_WEIGHT_COMPLETION: Joi.number().default(6),
+  TRUST_WEIGHT_POSITIVE_REVIEW: Joi.number().default(5),
+  TRUST_WEIGHT_NEUTRAL_REVIEW: Joi.number().default(1),
+  TRUST_WEIGHT_NEGATIVE_REVIEW: Joi.number().default(-12),
+  TRUST_WEIGHT_VIOLATION: Joi.number().default(-18),
+  TRUST_WEIGHT_DISPUTE_OPENED: Joi.number().default(-6),
+  TRUST_WEIGHT_DISPUTE_FAVOUR: Joi.number().default(2),
+  TRUST_WEIGHT_DISPUTE_AGAINST: Joi.number().default(-10),
+  TRUST_WEIGHT_DOCUMENT_VERIFIED: Joi.number().default(2),
+
+  PAYMENTS_FEE_RATE_BPS: Joi.number().integer().min(0).max(10000).default(250),
+  PAYMENTS_RECEIPT_DIR: Joi.string().default('./storage/receipts'),
+  PAYMENTS_RECEIPT_URL_TTL_SECONDS: Joi.number()
+    .integer()
+    .min(30)
+    .max(86400)
+    .default(300),
+  PAYMENTS_RECEIPT_SIGNING_SECRET: Joi.string().min(32).optional(),
+
+  METRICS_USERNAME: Joi.string().empty('').min(1).optional(),
+  METRICS_PASSWORD: Joi.string().empty('').min(16).optional(),
 }).options({ abortEarly: false, allowUnknown: true });

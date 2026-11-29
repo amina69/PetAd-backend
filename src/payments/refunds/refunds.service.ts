@@ -5,31 +5,163 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import {
+  EventEntityType,
+  EventType,
+  PaymentPurpose,
+  PaymentStatus,
+  Prisma,
+  RefundRequestStatus,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EventsService } from '../../events/events.service';
 import { NotificationsService } from '../../notifications/notifications.service';
-import { computeRefundability, REFUND_WINDOW_DAYS } from '../payments.service';
-import { toMoney } from '../utils/money';
-import { SettlementService } from './settlement.service';
+import { PaymentsService } from '../payments.service';
+import type { PaymentView } from '../dto/payment-response.dto';
+import { parseMinorUnits } from '../money';
 import {
   ApproveRefundDto,
   CreateRefundRequestDto,
   DenyRefundDto,
 } from '../dto/refund-request.dto';
 
+/** A refund may only be requested within this window after the payment. */
+export const REFUND_WINDOW_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_REQUEST_REASON_LENGTH = 20;
 const MIN_DECISION_REASON_LENGTH = 10;
+
+export interface Refundability {
+  eligible: boolean;
+  /** Remaining refundable amount in integer minor units, as a string. */
+  remainingAmountMinor: string;
+  reason?: string;
+  openRequestId?: string;
+}
+
+interface RefundablePayment {
+  id: string;
+  status: PaymentStatus;
+  purpose: PaymentPurpose;
+  amountMinor: bigint;
+  refundedAmountMinor: bigint;
+  currency: string;
+  paidAt: Date | null;
+  settlementRefundMinor: bigint | null;
+  refundRequests?: Array<{ id: string; status: RefundRequestStatus }>;
+}
+
+export interface RefundRequestView {
+  id: string;
+  paymentId: string;
+  status: RefundRequestStatus;
+  reason: string;
+  requestedAmountMinor: string | null;
+  approvedAmountMinor: string | null;
+  decisionReason: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+}
+
+/**
+ * Eligibility rules for refund requests.
+ *
+ * The rules mirror what `PaymentsService.refund` will accept, so a request can
+ * never be approved for an amount or a payment the refund path then rejects.
+ */
+export function computeRefundability(
+  payment: RefundablePayment,
+  now: Date = new Date(),
+): Refundability {
+  const remainingAmountMinor =
+    payment.amountMinor - payment.refundedAmountMinor;
+  const openRequest = payment.refundRequests?.find(
+    (request) => request.status === RefundRequestStatus.PENDING,
+  );
+
+  const base = {
+    remainingAmountMinor: remainingAmountMinor.toString(),
+    ...(openRequest ? { openRequestId: openRequest.id } : {}),
+  };
+
+  if (payment.purpose === PaymentPurpose.FEE) {
+    return {
+      eligible: false,
+      reason: 'Platform fee payments are not refundable',
+      ...base,
+    };
+  }
+
+  if (
+    payment.status !== PaymentStatus.PAID &&
+    payment.status !== PaymentStatus.PARTIALLY_REFUNDED
+  ) {
+    return {
+      eligible: false,
+      reason: `Payment is ${payment.status.toLowerCase()} and cannot be refunded`,
+      ...base,
+    };
+  }
+
+  if (remainingAmountMinor <= 0n) {
+    return {
+      eligible: false,
+      reason: 'Payment has already been fully refunded',
+      ...base,
+    };
+  }
+
+  if (!payment.paidAt) {
+    return {
+      eligible: false,
+      reason: 'Payment has not been settled yet',
+      ...base,
+    };
+  }
+
+  if (
+    payment.purpose === PaymentPurpose.DEPOSIT &&
+    payment.settlementRefundMinor === null
+  ) {
+    return {
+      eligible: false,
+      reason: 'A deposit must be settled before it can be refunded',
+      ...base,
+    };
+  }
+
+  const windowEndsAt = new Date(
+    payment.paidAt.getTime() + REFUND_WINDOW_DAYS * DAY_MS,
+  );
+
+  if (now > windowEndsAt) {
+    return {
+      eligible: false,
+      reason: `The ${REFUND_WINDOW_DAYS}-day refund window has closed`,
+      ...base,
+    };
+  }
+
+  if (openRequest) {
+    return {
+      eligible: false,
+      reason: 'A refund request for this payment is already under review',
+      ...base,
+    };
+  }
+
+  return { eligible: true, ...base };
+}
 
 /**
  * Refund requests and admin decisions.
  *
- * Every state change runs inside a transaction holding a PostgreSQL advisory
- * lock for the payment, so concurrent requests/decisions for the same payment
- * serialize. On top of that the accumulated refund is written with a
- * conditional `updateMany` that can only succeed while the balance is still
- * sufficient — this is what makes "never refund more than was paid" hold even
- * if the lock is bypassed by a direct writer.
+ * The request is the audit trail of a user asking for their money back; the
+ * money itself is always moved by `PaymentsService.refund`, so refunds keep a
+ * single implementation (provider hand-off + ledger lines + cap guard).
+ *
+ * State changes run inside a transaction holding a PostgreSQL advisory lock for
+ * the payment, so concurrent requests/decisions for the same payment serialise.
  */
 @Injectable()
 export class RefundsService {
@@ -37,8 +169,8 @@ export class RefundsService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly payments: PaymentsService,
     private readonly events: EventsService,
-    private readonly settlement: SettlementService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -46,7 +178,7 @@ export class RefundsService {
     paymentId: string,
     requesterId: string,
     dto: CreateRefundRequestDto,
-  ) {
+  ): Promise<RefundRequestView> {
     const reason = this.normaliseReason(dto.reason, MIN_REQUEST_REASON_LENGTH);
 
     const created = await this.withPaymentLock(paymentId, async (tx) => {
@@ -57,7 +189,7 @@ export class RefundsService {
 
       // Only the payer can ask for their money back, and another user's
       // payment must not be disclosed.
-      if (!payment || payment.payerId !== requesterId) {
+      if (!payment || payment.userId !== requesterId) {
         throw new NotFoundException('Payment not found');
       }
 
@@ -72,18 +204,17 @@ export class RefundsService {
         });
       }
 
+      const remaining = BigInt(eligibility.remainingAmountMinor);
       const requestedAmountMinor =
-        dto.amountMinor ?? eligibility.remainingAmountMinor;
+        dto.amountMinor === undefined
+          ? remaining
+          : parseMinorUnits(dto.amountMinor);
 
-      if (
-        !Number.isInteger(requestedAmountMinor) ||
-        requestedAmountMinor < 1 ||
-        requestedAmountMinor > eligibility.remainingAmountMinor
-      ) {
+      if (requestedAmountMinor <= 0n || requestedAmountMinor > remaining) {
         throw new BadRequestException({
           code: 'INVALID_REFUND_AMOUNT',
           message:
-            'Refund amount must be a whole number of minor units between 1 ' +
+            'Refund amount must be an integer number of minor units between 1 ' +
             `and ${eligibility.remainingAmountMinor}`,
         });
       }
@@ -101,26 +232,26 @@ export class RefundsService {
     });
 
     await this.events.logEvent({
-      entityType: 'PAYMENT',
+      entityType: EventEntityType.PAYMENT,
       entityId: paymentId,
-      eventType: 'REFUND_REQUESTED',
+      eventType: EventType.REFUND_REQUESTED,
       actorId: requesterId,
       payload: {
         refundRequestId: created.request.id,
-        requestedAmountMinor: created.request.requestedAmountMinor,
+        requestedAmountMinor: created.request.requestedAmountMinor?.toString(),
       },
     });
 
     await this.notifications.notifyUser(requesterId, {
       subject: 'Refund request received',
       text:
-        `We received your refund request for ${this.formatAmount(
-          created.request.requestedAmountMinor ?? 0,
-          created.currency,
-        )}. ` + 'You will be notified once an administrator reviews it.',
+        `We received your refund request for ` +
+        `${created.request.requestedAmountMinor?.toString() ?? '0'} ` +
+        `${created.currency} (minor units). ` +
+        'You will be notified once an administrator reviews it.',
     });
 
-    return this.toView(created.request, created.currency);
+    return this.toView(created.request);
   }
 
   /**
@@ -133,148 +264,146 @@ export class RefundsService {
       MIN_DECISION_REASON_LENGTH,
     );
 
-    const paymentId = await this.findPaymentId(requestId);
+    const request = await this.prisma.refundRequest.findUnique({
+      where: { id: requestId },
+      include: { payment: true },
+    });
 
-    const outcome = await this.withPaymentLock(paymentId, async (tx) => {
-      const request = await tx.refundRequest.findUnique({
-        where: { id: requestId },
-        include: { payment: true },
+    if (!request) {
+      throw new NotFoundException('Refund request not found');
+    }
+
+    if (request.status !== RefundRequestStatus.PENDING) {
+      throw new ConflictException({
+        code: 'REFUND_REQUEST_ALREADY_DECIDED',
+        message: `Refund request is already ${request.status.toLowerCase()}`,
       });
+    }
 
-      if (!request) {
-        throw new NotFoundException('Refund request not found');
-      }
+    const payment = request.payment;
+    const remaining = payment.amountMinor - payment.refundedAmountMinor;
+    const requested = request.requestedAmountMinor ?? remaining;
+    const amountMinor =
+      dto.amountMinor === undefined
+        ? requested
+        : parseMinorUnits(dto.amountMinor);
 
-      if (request.status !== 'PENDING') {
-        throw new ConflictException({
-          code: 'REFUND_REQUEST_ALREADY_DECIDED',
-          message: `Refund request is already ${request.status.toLowerCase()}`,
-        });
-      }
+    if (amountMinor <= 0n) {
+      throw new BadRequestException({
+        code: 'INVALID_REFUND_AMOUNT',
+        message: 'Refund amount must be a positive number of minor units',
+      });
+    }
 
-      const payment = request.payment;
-      const remaining = payment.amountMinor - payment.refundedAmountMinor;
-      const requested = request.requestedAmountMinor ?? remaining;
-      const amountMinor = dto.amountMinor ?? requested;
+    if (amountMinor > remaining) {
+      throw new ConflictException({
+        code: 'REFUND_EXCEEDS_BALANCE',
+        message:
+          `Refund of ${amountMinor.toString()} exceeds the remaining ` +
+          `refundable balance of ${remaining.toString()}`,
+      });
+    }
 
-      if (!Number.isInteger(amountMinor) || amountMinor < 1) {
-        throw new BadRequestException({
-          code: 'INVALID_REFUND_AMOUNT',
-          message:
-            'Refund amount must be a positive whole number of minor units',
-        });
-      }
+    const partial = amountMinor < requested;
+    const decidedAt = new Date();
 
-      if (amountMinor > remaining) {
-        throw new ConflictException({
-          code: 'REFUND_EXCEEDS_BALANCE',
-          message: `Refund of ${amountMinor} exceeds the remaining refundable balance of ${remaining}`,
-        });
-      }
+    // Claim the decision before moving money so two administrators cannot both
+    // issue a refund for the same request.
+    const claimed = await this.prisma.refundRequest.updateMany({
+      where: { id: requestId, status: RefundRequestStatus.PENDING },
+      data: {
+        status: partial
+          ? RefundRequestStatus.PARTIALLY_APPROVED
+          : RefundRequestStatus.APPROVED,
+        approvedAmountMinor: amountMinor,
+        decidedById: adminId,
+        decisionReason,
+        decidedAt,
+      },
+    });
 
-      // Concurrency guard: the increment only lands while the paid-minus-
-      // refunded balance still covers it.
-      const reservation = await tx.payment.updateMany({
+    if (claimed.count !== 1) {
+      throw new ConflictException({
+        code: 'REFUND_REQUEST_ALREADY_DECIDED',
+        message: 'Refund request was already decided',
+      });
+    }
+
+    let paymentView: PaymentView;
+    try {
+      // `PaymentsService.refund` owns the cap guard, the provider hand-off and
+      // the ledger lines; a failure leaves the request open again below.
+      paymentView = await this.payments.refund(
+        { userId: adminId, role: 'ADMIN' },
+        payment.id,
+        {
+          amountMinor: amountMinor.toString(),
+          reason: decisionReason,
+        },
+      );
+    } catch (error) {
+      await this.prisma.refundRequest.updateMany({
         where: {
-          id: payment.id,
-          refundedAmountMinor: { lte: payment.amountMinor - amountMinor },
-        },
-        data: { refundedAmountMinor: { increment: amountMinor } },
-      });
-
-      if (reservation.count === 0) {
-        throw new ConflictException({
-          code: 'REFUND_EXCEEDS_BALANCE',
-          message:
-            'Another refund consumed the remaining balance; the request was not approved',
-        });
-      }
-
-      const refundedAmountMinor = payment.refundedAmountMinor + amountMinor;
-      const fullyRefunded = refundedAmountMinor >= payment.amountMinor;
-
-      const updatedPayment = await tx.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: fullyRefunded ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
-        },
-      });
-
-      const updatedRequest = await tx.refundRequest.update({
-        where: { id: requestId },
-        data: {
-          status: amountMinor < requested ? 'PARTIALLY_APPROVED' : 'APPROVED',
-          approvedAmountMinor: amountMinor,
+          id: requestId,
+          status: {
+            in: [
+              RefundRequestStatus.APPROVED,
+              RefundRequestStatus.PARTIALLY_APPROVED,
+            ],
+          },
           decidedById: adminId,
-          decisionReason,
-          decidedAt: new Date(),
+          decidedAt,
+        },
+        data: {
+          status: RefundRequestStatus.PENDING,
+          approvedAmountMinor: null,
+          decidedById: null,
+          decisionReason: null,
+          decidedAt: null,
         },
       });
-
-      return {
-        request: updatedRequest,
-        payment: updatedPayment,
-        amountMinor,
-        requestedAmountMinor: requested,
-        payerId: payment.payerId,
-      };
-    });
-
-    const settlement = await this.settlement.settleRefund({
-      paymentId,
-      escrowId: outcome.payment.escrowId,
-      amountMinor: outcome.amountMinor,
-      currency: outcome.payment.currency,
-      refundRequestId: requestId,
-    });
+      throw error;
+    }
 
     await this.events.logEvent({
-      entityType: 'PAYMENT',
-      entityId: paymentId,
-      eventType: 'PAYMENT_REFUNDED',
+      entityType: EventEntityType.PAYMENT,
+      entityId: payment.id,
+      eventType: EventType.PAYMENT_REFUNDED,
       actorId: adminId,
       payload: {
         refundRequestId: requestId,
-        approvedAmountMinor: outcome.amountMinor,
-        refundedAmountMinor: outcome.payment.refundedAmountMinor,
-        rail: settlement.rail,
-        status: outcome.payment.status,
+        approvedAmountMinor: amountMinor.toString(),
+        refundedAmountMinor: paymentView.refundedAmountMinor,
+        status: paymentView.status,
       },
     });
 
     await this.events.logEvent({
-      entityType: 'PAYMENT',
-      entityId: paymentId,
-      eventType: 'REFUND_APPROVED',
+      entityType: EventEntityType.PAYMENT,
+      entityId: payment.id,
+      eventType: EventType.REFUND_APPROVED,
       actorId: adminId,
       payload: {
         refundRequestId: requestId,
-        partial: outcome.amountMinor < outcome.requestedAmountMinor,
+        partial,
         reason: decisionReason,
       },
     });
 
-    await this.notifications.notifyUser(outcome.payerId, {
+    await this.notifications.notifyUser(request.requesterId, {
       subject: 'Refund request approved',
       text:
-        `Your refund request was approved for ${this.formatAmount(
-          outcome.amountMinor,
-          outcome.payment.currency,
-        )}. ` + `Reason: ${decisionReason}`,
+        `Your refund request was approved for ${amountMinor.toString()} ` +
+        `${payment.currency} (minor units). Reason: ${decisionReason}`,
+    });
+
+    const decided = await this.prisma.refundRequest.findUniqueOrThrow({
+      where: { id: requestId },
     });
 
     return {
-      ...this.toView(outcome.request, outcome.payment.currency),
-      payment: {
-        id: outcome.payment.id,
-        status: outcome.payment.status,
-        amount: toMoney(outcome.payment.amountMinor, outcome.payment.currency),
-        refundedAmount: toMoney(
-          outcome.payment.refundedAmountMinor,
-          outcome.payment.currency,
-        ),
-      },
-      settlement,
+      request: this.toView(decided),
+      payment: paymentView,
     };
   }
 
@@ -284,41 +413,36 @@ export class RefundsService {
       MIN_DECISION_REASON_LENGTH,
     );
 
-    const paymentId = await this.findPaymentId(requestId);
-
-    const denied = await this.withPaymentLock(paymentId, async (tx) => {
-      const request = await tx.refundRequest.findUnique({
-        where: { id: requestId },
-        include: { payment: true },
-      });
-
-      if (!request) {
-        throw new NotFoundException('Refund request not found');
-      }
-
-      if (request.status !== 'PENDING') {
-        throw new ConflictException({
-          code: 'REFUND_REQUEST_ALREADY_DECIDED',
-          message: `Refund request is already ${request.status.toLowerCase()}`,
-        });
-      }
-
-      return tx.refundRequest.update({
-        where: { id: requestId },
-        data: {
-          status: 'DENIED',
-          decidedById: adminId,
-          decisionReason,
-          decidedAt: new Date(),
-        },
-        include: { payment: true },
-      });
+    const request = await this.prisma.refundRequest.findUnique({
+      where: { id: requestId },
+      select: { id: true, paymentId: true, status: true, requesterId: true },
     });
 
+    if (!request) {
+      throw new NotFoundException('Refund request not found');
+    }
+
+    const denied = await this.prisma.refundRequest.updateMany({
+      where: { id: requestId, status: RefundRequestStatus.PENDING },
+      data: {
+        status: RefundRequestStatus.DENIED,
+        decidedById: adminId,
+        decisionReason,
+        decidedAt: new Date(),
+      },
+    });
+
+    if (denied.count !== 1) {
+      throw new ConflictException({
+        code: 'REFUND_REQUEST_ALREADY_DECIDED',
+        message: 'Refund request was already decided',
+      });
+    }
+
     await this.events.logEvent({
-      entityType: 'PAYMENT',
-      entityId: paymentId,
-      eventType: 'REFUND_DENIED',
+      entityType: EventEntityType.PAYMENT,
+      entityId: request.paymentId,
+      eventType: EventType.REFUND_DENIED,
       actorId: adminId,
       payload: {
         refundRequestId: requestId,
@@ -326,25 +450,16 @@ export class RefundsService {
       },
     });
 
-    await this.notifications.notifyUser(denied.payment.payerId, {
+    await this.notifications.notifyUser(request.requesterId, {
       subject: 'Refund request denied',
       text: `Your refund request was denied. Reason: ${decisionReason}`,
     });
 
-    return this.toView(denied, denied.payment.currency);
-  }
-
-  private async findPaymentId(requestId: string): Promise<string> {
-    const request = await this.prisma.refundRequest.findUnique({
+    const decided = await this.prisma.refundRequest.findUniqueOrThrow({
       where: { id: requestId },
-      select: { paymentId: true },
     });
 
-    if (!request) {
-      throw new NotFoundException('Refund request not found');
-    }
-
-    return request.paymentId;
+    return this.toView(decided);
   }
 
   private async withPaymentLock<T>(
@@ -369,40 +484,27 @@ export class RefundsService {
     return trimmed;
   }
 
-  private formatAmount(amountMinor: number, currency: string): string {
-    return `${amountMinor} ${currency} (minor units)`;
-  }
-
-  private toView(
-    request: {
-      id: string;
-      paymentId: string;
-      status: string;
-      reason: string;
-      requestedAmountMinor: number | null;
-      approvedAmountMinor: number | null;
-      decisionReason: string | null;
-      decidedAt: Date | null;
-      createdAt: Date;
-    },
-    currency: string,
-  ) {
+  private toView(request: {
+    id: string;
+    paymentId: string;
+    status: RefundRequestStatus;
+    reason: string;
+    requestedAmountMinor: bigint | null;
+    approvedAmountMinor: bigint | null;
+    decisionReason: string | null;
+    decidedAt: Date | null;
+    createdAt: Date;
+  }): RefundRequestView {
     return {
       id: request.id,
       paymentId: request.paymentId,
       status: request.status,
       reason: request.reason,
-      requestedAmount:
-        request.requestedAmountMinor !== null
-          ? toMoney(request.requestedAmountMinor, currency)
-          : null,
-      approvedAmount:
-        request.approvedAmountMinor !== null
-          ? toMoney(request.approvedAmountMinor, currency)
-          : null,
+      requestedAmountMinor: request.requestedAmountMinor?.toString() ?? null,
+      approvedAmountMinor: request.approvedAmountMinor?.toString() ?? null,
       decisionReason: request.decisionReason,
-      decidedAt: request.decidedAt,
-      createdAt: request.createdAt,
+      decidedAt: request.decidedAt?.toISOString() ?? null,
+      createdAt: request.createdAt.toISOString(),
     };
   }
 }

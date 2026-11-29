@@ -7,78 +7,170 @@ import {
   Param,
   Post,
   Query,
-  Req,
-  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
-  ApiParam,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Request } from 'express';
+import {
+  CurrentUser,
+  type CurrentUserPayload,
+} from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CreateQuoteDto } from './dto/create-quote.dto';
+import { CreateRefundRequestDto } from './dto/refund-request.dto';
+import {
+  CompletePaymentDto,
+  CreatePaymentDto,
+  ListPaymentsQueryDto,
+  PayPaymentDto,
+  RefundPaymentDto,
+} from './dto/payment-actions.dto';
 import { PaymentsService } from './payments.service';
 import { RefundsService } from './refunds/refunds.service';
-import { ListPaymentsDto } from './dto/list-payments.dto';
-import { CreateRefundRequestDto } from './dto/refund-request.dto';
+import { ReceiptsService } from './receipts/receipts.service';
+import {
+  PaymentPageView,
+  PaymentView,
+  QuoteView,
+} from './dto/payment-response.dto';
+import { ReceiptLinkView } from './receipts/receipts.service';
 
-interface AuthRequest extends Request {
-  user?: { userId?: string; sub?: string; role?: string };
-}
-
-function requester(req: AuthRequest): { id: string; role?: string } {
-  const id = req.user?.userId ?? req.user?.sub;
-  if (!id) {
-    throw new UnauthorizedException();
-  }
-  return { id, role: req.user?.role };
-}
-
-@ApiTags('Payments')
+@ApiTags('payments')
 @ApiBearerAuth('JWT-auth')
 @Controller('payments')
 @UseGuards(JwtAuthGuard)
 export class PaymentsController {
   constructor(
     private readonly paymentsService: PaymentsService,
+    private readonly receiptsService: ReceiptsService,
     private readonly refundsService: RefundsService,
   ) {}
 
-  /**
-   * GET /payments
-   * Own payments only; admins see every payment. Amounts are always returned
-   * as `{ amountMinor, currency }` integers in minor units.
-   */
-  @Get()
+  @Post('quote')
+  @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'List payments (own only; admins see all)',
+    summary: 'Create a payment quote',
     description:
-      'Supports status, from/to date filters and pagination. Every amount is ' +
-      'an integer in minor units with its currency.',
+      'Snapshots the current platform fee rate against an amount expressed in ' +
+      'integer minor units. Quotes expire after 15 minutes and can be paid once.',
   })
-  @ApiResponse({ status: 200, description: 'Paginated payments list' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  listPayments(@Req() req: AuthRequest, @Query() query: ListPaymentsDto) {
-    return this.paymentsService.listPayments(requester(req), query);
+  @ApiResponse({ status: 201, description: 'Quote created' })
+  @ApiResponse({ status: 400, description: 'Invalid amount or entity link' })
+  createQuote(
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: CreateQuoteDto,
+  ): Promise<QuoteView> {
+    return this.paymentsService.createQuote(user.userId, dto);
   }
 
-  /**
-   * POST /payments/:id/refund-request
-   * Only the payer may request a refund, and only while the payment is
-   * refundable. Duplicate open requests are rejected.
-   */
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Create a pending payment from a quote',
+    description:
+      'Consumes the quote and creates a PENDING payment. Pay it with POST /payments/:id/pay.',
+  })
+  @ApiResponse({ status: 201, description: 'Payment created' })
+  @ApiResponse({ status: 409, description: 'Quote already used' })
+  createPayment(
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: CreatePaymentDto,
+  ): Promise<PaymentView> {
+    return this.paymentsService.createPayment(user.userId, dto);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'List the current user’s payments' })
+  @ApiResponse({ status: 200, description: 'Cursor-paginated payments' })
+  listPayments(
+    @CurrentUser() user: CurrentUserPayload,
+    @Query() query: ListPaymentsQueryDto,
+  ): Promise<PaymentPageView> {
+    return this.paymentsService.listPayments(user.userId, query);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get a payment with its ledger lines and refunds' })
+  @ApiResponse({ status: 200, description: 'Payment found' })
+  @ApiResponse({ status: 404, description: 'Payment not found' })
+  getPayment(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id') id: string,
+  ): Promise<PaymentView> {
+    return this.paymentsService.getPayment(user, id);
+  }
+
+  @Post(':id/pay')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Pay a pending payment through the configured provider',
+    description:
+      'With the fake provider, pass providerToken "decline" to simulate a failure. ' +
+      'A successful deposit payment also funds its linked escrow.',
+  })
+  @ApiResponse({ status: 200, description: 'Payment paid' })
+  @ApiResponse({ status: 400, description: 'Payment declined' })
+  @ApiResponse({ status: 404, description: 'Payment not found' })
+  @ApiResponse({ status: 409, description: 'Payment is not pending' })
+  pay(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id') id: string,
+    @Body() dto: PayPaymentDto,
+  ): Promise<PaymentView> {
+    return this.paymentsService.pay(user, id, dto);
+  }
+
+  @Post(':id/complete')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Settle a paid deposit',
+    description:
+      'Splits the deposit into refund + penalty + platform fee using the fee ' +
+      'rate snapshotted at quote time. Conservation always holds exactly.',
+  })
+  @ApiResponse({ status: 200, description: 'Deposit settled' })
+  @ApiResponse({ status: 400, description: 'Not a deposit or bad penalty' })
+  @ApiResponse({ status: 409, description: 'Not paid or already settled' })
+  complete(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id') id: string,
+    @Body() dto: CompletePaymentDto,
+  ): Promise<PaymentView> {
+    return this.paymentsService.complete(user, id, dto);
+  }
+
+  @Post(':id/refunds')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Issue a (partial) refund',
+    description:
+      'Refunds are capped at the remaining refundable balance and can never ' +
+      'exceed it, even under concurrent requests.',
+  })
+  @ApiResponse({ status: 201, description: 'Refund completed' })
+  @ApiResponse({ status: 400, description: 'Refund exceeds the cap' })
+  @ApiResponse({ status: 409, description: 'Payment is not refundable' })
+  refund(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id') id: string,
+    @Body() dto: RefundPaymentDto,
+  ): Promise<PaymentView> {
+    return this.paymentsService.refund(user, id, dto);
+  }
+
   @Post(':id/refund-request')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Request a refund for a payment',
     description:
-      'Requires a reason of at least 20 characters and an eligible payment ' +
-      '(within 30 days, not fully refunded, no open request).',
+      'Only the payer may request a refund, and only while the payment is ' +
+      'refundable (within 30 days of payment, not fully refunded, no open ' +
+      'request). An administrator decides the request.',
   })
-  @ApiParam({ name: 'id', description: 'Payment ID' })
   @ApiResponse({ status: 201, description: 'Refund request created' })
   @ApiResponse({
     status: 409,
@@ -86,26 +178,27 @@ export class PaymentsController {
   })
   @ApiResponse({ status: 404, description: 'Payment not found' })
   createRefundRequest(
-    @Req() req: AuthRequest,
-    @Param('id') paymentId: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id') id: string,
     @Body() dto: CreateRefundRequestDto,
   ) {
-    return this.refundsService.createRequest(paymentId, requester(req).id, dto);
+    return this.refundsService.createRequest(id, user.userId, dto);
   }
 
-  /**
-   * GET /payments/:id
-   * Detail with line items, related entity link, refund history and a
-   * server-computed `refundable` flag. Another user's payment returns 404.
-   */
-  @Get(':id')
+  @Get(':id/receipt')
   @ApiOperation({
-    summary: 'Get a payment with lines, related entity and refundable flag',
+    summary: 'Get a signed URL for a payment receipt',
+    description:
+      'Generates the receipt on first access (idempotently) and returns a ' +
+      'short-lived signed URL to download the private PDF.',
   })
-  @ApiParam({ name: 'id', description: 'Payment ID' })
-  @ApiResponse({ status: 200, description: 'Payment detail' })
+  @ApiResponse({ status: 200, description: 'Signed receipt URL' })
+  @ApiResponse({ status: 400, description: 'Payment is not paid' })
   @ApiResponse({ status: 404, description: 'Payment not found' })
-  getPayment(@Req() req: AuthRequest, @Param('id') paymentId: string) {
-    return this.paymentsService.getPayment(paymentId, requester(req));
+  getReceipt(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id') id: string,
+  ): Promise<ReceiptLinkView> {
+    return this.receiptsService.getReceiptLink(user, id);
   }
 }

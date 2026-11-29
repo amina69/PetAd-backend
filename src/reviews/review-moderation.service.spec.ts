@@ -1,17 +1,23 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException } from '@nestjs/common';
 import { ReviewModerationService } from './review-moderation.service';
 import { ReviewSummaryService } from './review-summary.service';
 
 const reviewRow = (overrides: Record<string, unknown> = {}) => ({
   id: 'review-1',
-  authorId: 'author-1',
+  reviewerId: 'reviewer-1',
   subjectId: 'subject-1',
   rating: 2,
-  comment: 'Never delivered the documents',
+  title: 'Not delivered',
+  body: 'Never delivered the documents',
   status: 'VISIBLE',
   createdAt: new Date(),
   ...overrides,
 });
+
+function callArgs<T>(mock: jest.Mock): T[] {
+  const calls = mock.mock.calls as unknown as T[][];
+  return calls.map((args) => args[0]);
+}
 
 function build() {
   const prisma = {
@@ -58,55 +64,6 @@ function build() {
 }
 
 describe('ReviewModerationService', () => {
-  describe('report', () => {
-    it('ignores a duplicate report from the same user', async () => {
-      const { service, prisma, events } = build();
-      prisma.review.findUnique.mockResolvedValue(reviewRow());
-      prisma.reviewReport.findUnique.mockResolvedValue({
-        id: 'report-1',
-        status: 'OPEN',
-      });
-
-      const result = await service.report('review-1', 'reporter-1', {
-        reason: 'This review contains personal information',
-      });
-
-      expect(result.duplicate).toBe(true);
-      expect(prisma.reviewReport.create).not.toHaveBeenCalled();
-      expect(events.logEvent).not.toHaveBeenCalled();
-    });
-
-    it('queues a first report and logs the event', async () => {
-      const { service, prisma, events } = build();
-      prisma.review.findUnique.mockResolvedValue(reviewRow());
-      prisma.reviewReport.findUnique.mockResolvedValue(null);
-      prisma.reviewReport.create.mockResolvedValue({
-        id: 'report-1',
-        status: 'OPEN',
-      });
-
-      const result = await service.report('review-1', 'reporter-1', {
-        reason: 'This review contains personal information',
-      });
-
-      expect(result.duplicate).toBe(false);
-      expect(events.logEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ eventType: 'REVIEW_REPORTED' }),
-      );
-    });
-
-    it('404s for an unknown review', async () => {
-      const { service, prisma } = build();
-      prisma.review.findUnique.mockResolvedValue(null);
-
-      await expect(
-        service.report('missing', 'reporter-1', {
-          reason: 'This review contains personal information',
-        }),
-      ).rejects.toBeInstanceOf(NotFoundException);
-    });
-  });
-
   describe('hide', () => {
     it('hides the review, recomputes the summary and refreshes trust inputs', async () => {
       const {
@@ -128,24 +85,29 @@ describe('ReviewModerationService', () => {
         'Abusive language in the review',
       );
 
-      expect(prisma.review.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ status: 'HIDDEN' }),
-        }),
-      );
-      expect(prisma.reviewReport.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { reviewId: 'review-1', status: 'OPEN' },
-          data: expect.objectContaining({ status: 'RESOLVED' }),
-        }),
-      );
+      const updateArgs = callArgs<{
+        data: { status: string; moderatedById: string };
+      }>(prisma.review.update)[0];
+      expect(updateArgs.data.status).toBe('HIDDEN');
+      expect(updateArgs.data.moderatedById).toBe('admin-1');
+
+      const reportArgs = callArgs<{
+        where: { reviewId: string; status: string };
+        data: { status: string; resolvedById: string };
+      }>(prisma.reviewReport.updateMany)[0];
+      expect(reportArgs.where).toEqual({
+        reviewId: 'review-1',
+        status: 'OPEN',
+      });
+      expect(reportArgs.data.status).toBe('RESOLVED');
+      expect(reportArgs.data.resolvedById).toBe('admin-1');
       expect(summary.recompute).toHaveBeenCalledWith('subject-1');
       expect(trustProjection.recalculate).toHaveBeenCalledWith('subject-1');
       expect(events.logEvent).toHaveBeenCalledWith(
         expect.objectContaining({ eventType: 'REVIEW_HIDDEN' }),
       );
       expect(notifications.notifyUser).toHaveBeenCalledWith(
-        'author-1',
+        'reviewer-1',
         expect.objectContaining({ subject: 'Your review was hidden' }),
       );
       expect(result.status).toBe('HIDDEN');
@@ -177,11 +139,10 @@ describe('ReviewModerationService', () => {
         'The report was not justified',
       );
 
-      expect(prisma.review.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ status: 'VISIBLE' }),
-        }),
-      );
+      const updateArgs = callArgs<{ data: { status: string } }>(
+        prisma.review.update,
+      )[0];
+      expect(updateArgs.data.status).toBe('VISIBLE');
       expect(summary.recompute).toHaveBeenCalledWith('subject-1');
       expect(events.logEvent).toHaveBeenCalledWith(
         expect.objectContaining({ eventType: 'REVIEW_RESTORED' }),
@@ -201,11 +162,10 @@ describe('ReviewModerationService', () => {
         'Review violates the content policy',
       );
 
-      expect(prisma.review.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ status: 'DELETED' }),
-        }),
-      );
+      const updateArgs = callArgs<{ data: { status: string } }>(
+        prisma.review.update,
+      )[0];
+      expect(updateArgs.data.status).toBe('DELETED');
       expect(prisma.review.findUnique).toHaveBeenCalled();
       expect(summary.recompute).toHaveBeenCalledWith('subject-1');
     });

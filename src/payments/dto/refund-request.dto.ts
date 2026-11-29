@@ -1,13 +1,13 @@
-import { Type } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  IsInt,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
-  Min,
   MinLength,
 } from 'class-validator';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+const MINOR_UNITS = /^\d{1,19}$/;
 
 export class CreateRefundRequestDto {
   @ApiProperty({
@@ -17,38 +17,41 @@ export class CreateRefundRequestDto {
   @IsString()
   @MinLength(20)
   @MaxLength(1000)
-  reason: string;
+  reason!: string;
 
   @ApiPropertyOptional({
-    minimum: 1,
+    example: '2500',
     description:
-      'Amount in minor units. Defaults to the full remaining refundable amount.',
+      'Amount in integer minor units, as a decimal string. Defaults to the ' +
+      'full remaining refundable amount.',
   })
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  amountMinor?: number;
+  @IsString()
+  @Matches(MINOR_UNITS, {
+    message: 'amountMinor must be an integer string of minor units',
+  })
+  amountMinor?: string;
 }
 
 export class ApproveRefundDto {
   @ApiPropertyOptional({
-    minimum: 1,
+    example: '2500',
     description:
-      'Amount in minor units to refund. Omit to approve the requested amount; ' +
-      'a smaller amount is recorded as a partial approval.',
+      'Amount in integer minor units to refund. Omit to approve the requested ' +
+      'amount; a smaller amount is recorded as a partial approval.',
   })
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  amountMinor?: number;
+  @IsString()
+  @Matches(MINOR_UNITS, {
+    message: 'amountMinor must be an integer string of minor units',
+  })
+  amountMinor?: string;
 
   @ApiProperty({ description: 'Decision reason shown to the requester.' })
   @IsString()
   @MinLength(10)
   @MaxLength(1000)
-  reason: string;
+  reason!: string;
 }
 
 export class DenyRefundDto {
@@ -58,5 +61,5 @@ export class DenyRefundDto {
   @IsString()
   @MinLength(10)
   @MaxLength(1000)
-  reason: string;
+  reason!: string;
 }
