@@ -130,6 +130,12 @@ export const SEND_TRANSACTIONAL_EMAIL_JOB_NAME =
 export const PROCESS_DATA_EXPORT_JOB_NAME = JobName.PROCESS_DATA_EXPORT;
 export const CLEANUP_DATA_EXPORT_JOB_NAME = JobName.CLEANUP_DATA_EXPORT;
 
+export const WEBHOOK_QUEUE_NAME = 'webhooks';
+export const PROCESS_WEBHOOK_JOB_NAME = 'process_webhook';
+
+export const REVENUE_REPORT_QUEUE_NAME = 'revenue_reports';
+export const GENERATE_REVENUE_REPORT_JOB_NAME = 'generate_revenue_report';
+
 export function getRedisConnection(configService: ConfigService) {
   const redisUrl = configService.get<string>('REDIS_URL');
   if (!redisUrl) {
