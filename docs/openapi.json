@@ -1288,6 +1288,187 @@
         ]
       }
     },
+    "/api/v1/admin/fee-schedules": {
+      "post": {
+        "operationId": "FeeScheduleController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeeScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create a new immutable fee schedule version",
+        "tags": [
+          "admin:fees"
+        ]
+      },
+      "get": {
+        "operationId": "FeeScheduleController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List all fee schedule versions (newest first)",
+        "tags": [
+          "admin:fees"
+        ]
+      }
+    },
+    "/api/v1/admin/fee-schedules/effective": {
+      "get": {
+        "operationId": "FeeScheduleController_effective",
+        "parameters": [
+          {
+            "name": "at",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get the schedule effective at an optional date",
+        "tags": [
+          "admin:fees"
+        ]
+      }
+    },
+    "/api/v1/admin/fee-schedules/{id}": {
+      "get": {
+        "operationId": "FeeScheduleController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "tags": [
+          "admin:fees"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/revenue": {
+      "get": {
+        "operationId": "RevenueReportController_revenue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Revenue totals from the payments ledger (admin only)",
+        "tags": [
+          "admin:reports"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/revenue/jobs/{id}": {
+      "get": {
+        "operationId": "RevenueReportController_getJob",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "tags": [
+          "admin:reports"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/revenue/jobs/{id}/csv": {
+      "get": {
+        "operationId": "RevenueReportController_getJobCsv",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "tags": [
+          "admin:reports"
+        ]
+      }
+    },
     "/api/v1/users": {
       "get": {
         "operationId": "UsersController_listUsers",
@@ -2470,6 +2651,202 @@
         "summary": "Stream records as CSV (admin only)",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{provider}": {
+      "post": {
+        "operationId": "WebhookController_receive",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Receive a signed provider webhook (queued asynchronously)",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/v1/reviews": {
+      "post": {
+        "operationId": "ReviewsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create a review; anti-abuse checks run automatically",
+        "tags": [
+          "trust"
+        ]
+      }
+    },
+    "/api/v1/reviews/user/{userId}": {
+      "get": {
+        "operationId": "ReviewsController_listForUser",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "trust"
+        ]
+      }
+    },
+    "/api/v1/reviews/score/{userId}": {
+      "get": {
+        "operationId": "ReviewsController_score",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "trust"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/signals": {
+      "get": {
+        "operationId": "TrustAdminController_signals",
+        "parameters": [
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List abuse signals queued for moderators",
+        "tags": [
+          "admin:trust"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/reviews/flagged": {
+      "get": {
+        "operationId": "TrustAdminController_flagged",
+        "parameters": [
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Flagged reviews with the reasons they were down-weighted",
+        "tags": [
+          "admin:trust"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/signals/{id}/resolve": {
+      "post": {
+        "operationId": "TrustAdminController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveAbuseSignalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "tags": [
+          "admin:trust"
         ]
       }
     },
@@ -4106,6 +4483,10 @@
           "pet"
         ]
       },
+      "CreateFeeScheduleDto": {
+        "type": "object",
+        "properties": {}
+      },
       "DataExportInitiatedDto": {
         "type": "object",
         "properties": {
@@ -4588,6 +4969,34 @@
           "failed"
         ]
       },
+      "CreateReviewDto": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "body": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "rating",
+          "title",
+          "body"
+        ]
+      },
+      "ResolveAbuseSignalDto": {
+        "type": "object",
+        "properties": {}
+      },
       "TrustBackfillDto": {
         "type": "object",
         "properties": {
@@ -4666,30 +5075,6 @@
           "eventIds",
           "proofs",
           "rootHash"
-        ]
-      },
-      "CreateReviewDto": {
-        "type": "object",
-        "properties": {
-          "rating": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 5
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 80
-          },
-          "body": {
-            "type": "string",
-            "minLength": 20,
-            "maxLength": 1000
-          }
-        },
-        "required": [
-          "rating",
-          "title",
-          "body"
         ]
       },
       "CreateReviewResponseDto": {

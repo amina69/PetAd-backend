@@ -6,7 +6,11 @@ import { AppLogger } from './common/logger/logger.service';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
-import express, { NextFunction, Request, Response } from 'express';
+import express, {
+  type NextFunction,
+  type Request,
+  type Response,
+} from 'express';
 import { config as dotenvConfig } from 'dotenv';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { validateEnv } from './config/env.validation';
@@ -26,9 +30,13 @@ dotenvConfig();
 validateEnv();
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // `rawBody` is required for HMAC verification of inbound webhooks. Nest
+  // attaches the unmodified bytes before JSON parsing so signatures can be
+  // checked against exactly what the provider signed.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use((req: Request, _res: Response, next: NextFunction) => {
-    const cookieHeader = req.headers.cookie;
+    const request = req as Request & { cookies: Record<string, string> };
+    const cookieHeader = request.headers.cookie;
     const cookies: Record<string, string> = {};
     if (cookieHeader) {
       cookieHeader.split(';').forEach((cookie: string) => {
@@ -42,6 +50,9 @@ async function bootstrap() {
           }
         }
       });
+      request.cookies = cookies;
+    } else {
+      request.cookies = {};
     }
     (req as Request & { cookies: Record<string, string> }).cookies = cookies;
     next();
@@ -129,7 +140,7 @@ async function bootstrap() {
   // 5. Environment-driven proxy trust.
   if (trustProxy) {
     app.use((req: Request, _res: Response, next: NextFunction) => {
-      (req as Request & { 'trust proxy': number })['trust proxy'] = 1;
+      (req as unknown as Record<string, unknown>)['trust proxy'] = 1;
       next();
     });
   }

@@ -24,6 +24,9 @@ import { AdminModule } from './admin/admin.module';
 import { AdminBulkModule } from './admin/bulk/bulk.module';
 import { EventLedgerModule } from './event-ledger/event-ledger.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { FeesModule } from './payments/fees/fees.module';
+import { PaymentsReportsModule } from './payments/reports/payments-reports.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
 import { TrustModule } from './trust/trust.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -68,6 +71,9 @@ import { MetricsModule } from './metrics/metrics.module';
     AdminBulkModule,
     EventLedgerModule,
     AnalyticsModule,
+    FeesModule,
+    PaymentsReportsModule,
+    WebhooksModule,
     TrustModule,
     ReviewsModule,
     PaymentsModule,
