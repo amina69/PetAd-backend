@@ -4,12 +4,13 @@
 
 -- CreateEnum
 CREATE TYPE "RefundRequestStatus" AS ENUM ('PENDING', 'APPROVED', 'PARTIALLY_APPROVED', 'DENIED');
-CREATE TYPE "ReviewStatus" AS ENUM ('VISIBLE', 'HIDDEN', 'DELETED');
 CREATE TYPE "ReviewReportStatus" AS ENUM ('OPEN', 'RESOLVED', 'DISMISSED');
 CREATE TYPE "BadgeCode" AS ENUM ('ID_VERIFIED', 'TRUSTED_ADOPTER', 'VERIFIED_SHELTER', 'CLEAN_RECORD_12M');
 CREATE TYPE "UserBadgeStatus" AS ENUM ('AWARDED', 'REVOKED');
 
 -- AlterEnum
+-- "ReviewStatus" already exists on main; moderation adds the terminal DELETED state.
+ALTER TYPE "ReviewStatus" ADD VALUE IF NOT EXISTS 'DELETED';
 ALTER TYPE "EventEntityType" ADD VALUE 'PAYMENT';
 ALTER TYPE "EventEntityType" ADD VALUE 'BADGE';
 ALTER TYPE "EventType" ADD VALUE 'PAYMENT_REFUNDED';

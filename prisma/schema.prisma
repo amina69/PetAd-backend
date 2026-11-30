@@ -159,14 +159,6 @@ enum ReviewReportReason {
   OTHER
 }
 
-// Moderation state of a review. Hidden and deleted reviews stay in the table
-// for audit but never count towards ratings or trust.
-enum ReviewStatus {
-  VISIBLE
-  HIDDEN
-  DELETED
-}
-
 enum ReviewReportStatus {
   OPEN
   RESOLVED
@@ -252,10 +244,14 @@ enum WebhookDeliveryStatus {
   SKIPPED
 }
 
+// Moderation state of a review. Hidden and deleted reviews stay in the table
+// for audit but never count towards ratings or trust; FLAGGED marks an
+// abuse-flagged review awaiting moderation.
 enum ReviewStatus {
   VISIBLE
   FLAGGED
   HIDDEN
+  DELETED
 }
 
 enum AbuseSignalType {
