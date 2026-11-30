@@ -32,6 +32,10 @@ export function trustReducer(
     case EventType.ADOPTION_REJECTED:
     case EventType.ADOPTION_COMPLETED:
     case EventType.ADOPTION_CANCELLED:
+    case EventType.ADOPTION_ESCROW_CREATED:
+    case EventType.ADOPTION_ESCROW_FUNDED:
+    case EventType.DISPUTE_OPENED:
+    case EventType.DISPUTE_RESOLVED:
     case EventType.PET_REGISTERED:
     case EventType.PET_LISTED:
     case EventType.PET_ADOPTED:
