@@ -128,16 +128,16 @@ jobs:
         run: |
           git fetch --depth=1 origin ${{ github.base_ref }}
           if git cat-file -e 'origin/${{ github.base_ref }}:docs/openapi.json' 2>/dev/null; then
-            git show 'origin/${{ github.base_ref }}:docs/openapi.json' > /tmp/base-openapi.json
+            git show 'origin/${{ github.base_ref }}:docs/openapi.json' > base-openapi.json
           else
-            cp docs/openapi.json /tmp/base-openapi.json
+            cp docs/openapi.json base-openapi.json
           fi
 
       - name: Detect breaking API changes
         if: github.event_name == 'pull_request'
         uses: oasdiff/oasdiff-action/breaking@v0
         with:
-          base: /tmp/base-openapi.json
+          base: base-openapi.json
           revision: docs/openapi.json
           fail-on: ERR
 
