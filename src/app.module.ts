@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_INTERCEPTOR, APP_GUARD } from '@nestjs/core';
+import { APP_INTERCEPTOR, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -15,6 +15,7 @@ import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
 import { LoggingModule } from './logging/logging.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { SanitizePipe } from './common/pipes/sanitize.pipe';
 import { TtlCacheModule } from './common/cache/ttl-cache.module';
 
 import { LoggingInterceptor } from './logging/logging.interceptor';
@@ -22,6 +23,7 @@ import { JobsModule } from './jobs/jobs.module';
 import { AdminModule } from './admin/admin.module';
 import { AdminBulkModule } from './admin/bulk/bulk.module';
 import { EventLedgerModule } from './event-ledger/event-ledger.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 import { FeesModule } from './payments/fees/fees.module';
 import { PaymentsReportsModule } from './payments/reports/payments-reports.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
@@ -69,6 +71,7 @@ import { MetricsModule } from './metrics/metrics.module';
     AdminModule,
     AdminBulkModule,
     EventLedgerModule,
+    AnalyticsModule,
     FeesModule,
     PaymentsReportsModule,
     WebhooksModule,
@@ -83,6 +86,10 @@ import { MetricsModule } from './metrics/metrics.module';
   providers: [
     AppService,
     HttpExceptionFilter,
+    {
+      provide: APP_PIPE,
+      useClass: SanitizePipe,
+    },
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,

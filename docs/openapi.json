@@ -1,0 +1,5560 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1": {
+      "get": {
+        "operationId": "AppController_getHello",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "App"
+        ]
+      }
+    },
+    "/api/v1/protected": {
+      "get": {
+        "operationId": "AppController_getProtected",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "App"
+        ]
+      }
+    },
+    "/api/v1/pets": {
+      "post": {
+        "operationId": "PetsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pet created successfully"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create new pet listing",
+        "tags": [
+          "Pets"
+        ]
+      },
+      "get": {
+        "description": "Returns paginated list of pets with optional filtering and computed availability. Listings owned by suspended accounts are omitted for anonymous and non-admin callers.",
+        "operationId": "PetsController_findAll",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "species",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DOG",
+                "CAT",
+                "BIRD",
+                "RABBIT",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "gender",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MALE",
+                "FEMALE"
+              ]
+            }
+          },
+          {
+            "name": "size",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SMALL",
+                "MEDIUM",
+                "LARGE"
+              ]
+            }
+          },
+          {
+            "name": "breed",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "location",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "near",
+            "required": false,
+            "in": "query",
+            "description": "Centre point for a radius search, formatted as \"latitude,longitude\". When supplied, results are limited to the radius (see `radius`), sorted nearest-first and each item includes `distanceKm`. Latitude must be in [-90, 90], longitude in [-180, 180].",
+            "schema": {
+              "example": "52.5200,13.4050",
+              "type": "string"
+            }
+          },
+          {
+            "name": "radius",
+            "required": false,
+            "in": "query",
+            "description": "Search radius in kilometres, only applied when `near` is supplied. Minimum 0.1 km; capped at 200 km; defaults to 10 km when omitted.",
+            "schema": {
+              "minimum": 0.1,
+              "example": 25,
+              "type": "number"
+            }
+          },
+          {
+            "name": "minAge",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "maxAge",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated pets list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "data": [
+                      {
+                        "id": "550e8400-e29b-41d4-a716-446655440000",
+                        "name": "Buddy",
+                        "species": "DOG",
+                        "breed": "Golden Retriever",
+                        "age": 3,
+                        "isAvailable": true,
+                        "currentOwnerId": "550e8400-e29b-41d4-a716-446655440001"
+                      }
+                    ],
+                    "meta": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 150,
+                      "totalPages": 8,
+                      "hasNextPage": true,
+                      "hasPreviousPage": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "List pets with pagination and filtering",
+        "tags": [
+          "Pets"
+        ]
+      }
+    },
+    "/api/v1/pets/{id}": {
+      "get": {
+        "description": "Retrieve detailed information about a specific pet including computed availability",
+        "operationId": "PetsController_getPet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Pet ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pet found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "id": "550e8400-e29b-41d4-a716-446655440000",
+                    "name": "Buddy",
+                    "species": "DOG",
+                    "breed": "Golden Retriever",
+                    "age": 3,
+                    "isAvailable": true,
+                    "currentOwnerId": "550e8400-e29b-41d4-a716-446655440001"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pet not found"
+          }
+        },
+        "summary": "Get pet details",
+        "tags": [
+          "Pets"
+        ]
+      },
+      "patch": {
+        "operationId": "PetsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Pet ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pet updated successfully"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Pet not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Update pet information",
+        "tags": [
+          "Pets"
+        ]
+      },
+      "delete": {
+        "operationId": "PetsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Pet ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pet deleted successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "message": "Pet deleted successfully"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Admin only"
+          },
+          "404": {
+            "description": "Pet not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Remove pet listing (admin only)",
+        "tags": [
+          "Pets"
+        ]
+      }
+    },
+    "/api/v1/pets/{id}/history": {
+      "get": {
+        "description": "Returns the complete movement history of a pet — every adoption and custody event in chronological order. Public endpoint (no auth required).",
+        "operationId": "PetsController_getMovementHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Pet ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pet movement history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "petId": "550e8400-e29b-41d4-a716-446655440000",
+                    "petName": "Buddy",
+                    "timeline": [
+                      {
+                        "eventType": "CUSTODY_STARTED",
+                        "summary": "Custody started",
+                        "occurredAt": "2024-01-01T00:00:00.000Z",
+                        "stellarTxHash": "stellar-tx-hash-abc",
+                        "anchorStatus": "ANCHORED"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pet not found"
+          }
+        },
+        "summary": "Get pet movement timeline",
+        "tags": [
+          "Pets"
+        ]
+      }
+    },
+    "/api/v1/pets/{id}/availability/verify": {
+      "get": {
+        "description": "Replays the pet's event log to compute availability and compares it against the current DB state. Returns a discrepancy report if the two differ.",
+        "operationId": "PetsController_verifyAvailability",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Pet ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Availability verification result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "petId": "550e8400-e29b-41d4-a716-446655440000",
+                    "storedStatus": "AVAILABLE",
+                    "replayedStatus": "AVAILABLE",
+                    "computedStatus": "AVAILABLE",
+                    "isMatch": true,
+                    "eventCount": 3,
+                    "message": "Pet availability is correctly synchronized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Admin only"
+          },
+          "404": {
+            "description": "Pet not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Verify pet availability via event replay (admin only)",
+        "tags": [
+          "Pets"
+        ]
+      }
+    },
+    "/api/v1/adoption/requests": {
+      "post": {
+        "operationId": "AdoptionController_requestAdoption",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdoptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/api/v1/adoption/{id}/approve": {
+      "patch": {
+        "operationId": "AdoptionController_approveAdoption",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Adoption approved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Admin role required"
+          },
+          "404": {
+            "description": "Adoption not found"
+          },
+          "422": {
+            "description": "Invalid status transition"
+          }
+        },
+        "summary": "Approve a pending adoption request (Admin only)",
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/api/v1/adoption/{id}/reject": {
+      "patch": {
+        "operationId": "AdoptionController_rejectAdoption",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectAdoptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Adoption rejected successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Admin role required"
+          },
+          "404": {
+            "description": "Adoption not found"
+          },
+          "422": {
+            "description": "Invalid status transition"
+          }
+        },
+        "summary": "Reject a pending adoption request (Admin only)",
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/api/v1/adoption/{id}/complete": {
+      "patch": {
+        "operationId": "AdoptionController_completeAdoption",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/api/v1/adoption/{id}/documents": {
+      "post": {
+        "operationId": "AdoptionController_uploadDocuments",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Resource not found"
+          }
+        },
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/api/v1/adoption/{id}": {
+      "get": {
+        "operationId": "AdoptionController_getAdoption",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Adoption found"
+          },
+          "404": {
+            "description": "Resource not found"
+          }
+        },
+        "summary": "Get one adoption (participant or admin only)",
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/api/v1/adoption": {
+      "get": {
+        "operationId": "AdoptionController_findAll",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Filter by adoption status",
+            "schema": {
+              "enum": [
+                "REQUESTED",
+                "PENDING",
+                "APPROVED",
+                "ESCROW_FUNDED",
+                "COMPLETED",
+                "REJECTED",
+                "CANCELLED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "petId",
+            "required": false,
+            "in": "query",
+            "description": "Filter by pet ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of adoptions"
+          }
+        },
+        "summary": "Get all adoptions for the current user based on role",
+        "tags": [
+          "Adoption"
+        ]
+      }
+    },
+    "/api/v1/documents/admin": {
+      "get": {
+        "description": "Lists documents optionally filtered by status (e.g. PENDING).",
+        "operationId": "DocumentsController_getAdminDocumentsQueue",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Document status filter",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Documents queue retrieved"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get documents queue (Admin only)",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/verify": {
+      "post": {
+        "operationId": "DocumentsController_verifyDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document verified successfully"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Verify a document (Admin only)",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/reject": {
+      "post": {
+        "operationId": "DocumentsController_rejectDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Document rejected successfully"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Reject a document with reason (Admin only)",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}": {
+      "get": {
+        "description": "Readable by its uploader, the parties of the related adoption, or an admin.",
+        "operationId": "DocumentsController_getDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Document ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document found"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Resource not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get a document",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/admin/event-ledger/{aggregateId}/integrity": {
+      "get": {
+        "operationId": "EventLedgerController_checkIntegrity",
+        "parameters": [
+          {
+            "name": "aggregateId",
+            "required": true,
+            "in": "path",
+            "description": "Aggregate entity ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Integrity check result"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Check sequence number integrity for an aggregate",
+        "tags": [
+          "Event Ledger"
+        ]
+      }
+    },
+    "/api/v1/analytics/adoptions/funnel": {
+      "get": {
+        "operationId": "AnalyticsController_getAdoptionFunnel",
+        "parameters": [
+          {
+            "name": "windowDays",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 3650,
+              "default": 365,
+              "type": "number"
+            }
+          },
+          {
+            "name": "expiredAfterDays",
+            "required": false,
+            "in": "query",
+            "description": "Days without completion before a request is counted as expired",
+            "schema": {
+              "minimum": 1,
+              "maximum": 3650,
+              "default": 30,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionFunnelDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Adoption funnel, conversion, drop-offs and stage medians",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/projections": {
+      "get": {
+        "operationId": "AnalyticsController_getProjectionState",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionStateDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Daily aggregate refresh state and lag",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/projections/rebuild": {
+      "post": {
+        "operationId": "AnalyticsController_rebuildProjections",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionStateDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Rebuild all daily aggregates from the event ledger",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/admin/event-ledger": {
+      "get": {
+        "operationId": "EventLedgerController_queryEvents",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 200,
+              "example": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Global position cursor",
+            "schema": {}
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive ISO date-time",
+            "schema": {}
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive ISO date-time",
+            "schema": {}
+          },
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "eventType",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "aggregateId",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "aggregateType",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of event ledger entries"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Query the event ledger with cursor pagination",
+        "tags": [
+          "Event Ledger"
+        ]
+      }
+    },
+    "/api/v1/admin/event-ledger/{aggregateId}/events": {
+      "get": {
+        "deprecated": true,
+        "operationId": "EventLedgerController_getAggregateEvents",
+        "parameters": [
+          {
+            "name": "aggregateId",
+            "required": true,
+            "in": "path",
+            "description": "Aggregate entity ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of events for the aggregate"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get all events for an aggregate",
+        "tags": [
+          "Event Ledger"
+        ]
+      }
+    },
+    "/api/v1/admin/event-ledger/type/{aggregateType}": {
+      "get": {
+        "deprecated": true,
+        "operationId": "EventLedgerController_getEventsByAggregateType",
+        "parameters": [
+          {
+            "name": "aggregateType",
+            "required": true,
+            "in": "path",
+            "description": "Aggregate type (e.g., PET, ADOPTION)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of events for the aggregate type"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get events by aggregate type",
+        "tags": [
+          "Event Ledger"
+        ]
+      }
+    },
+    "/api/v1/admin/event-ledger/event-type/{eventType}": {
+      "get": {
+        "deprecated": true,
+        "operationId": "EventLedgerController_getEventsByEventType",
+        "parameters": [
+          {
+            "name": "eventType",
+            "required": true,
+            "in": "path",
+            "description": "Event type (e.g., ADOPTION_APPROVED)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of events matching the type"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get events by event type",
+        "tags": [
+          "Event Ledger"
+        ]
+      }
+    },
+    "/api/v1/custody": {
+      "post": {
+        "description": "Request temporary custody of an available pet for a specified time period with optional deposit",
+        "operationId": "CustodyController_createCustody",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustodyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Custody agreement successfully created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustodyResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Pet unavailable, invalid dates, or validation errors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": "Pet already has an active custody agreement",
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Missing or invalid JWT token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found - Pet does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Pet with id {petId} not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a custody agreement",
+        "tags": [
+          "custody"
+        ]
+      }
+    },
+    "/api/v1/custody/{id}/return": {
+      "post": {
+        "description": "End custody agreement successfully. Releases escrow and updates trust score positively",
+        "operationId": "CustodyController_returnCustody",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Custody successfully returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustodyResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Custody not active"
+          },
+          "404": {
+            "description": "Resource not found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Return custody agreement",
+        "tags": [
+          "custody"
+        ]
+      }
+    },
+    "/api/v1/custody/{id}/violation": {
+      "post": {
+        "description": "Report custody violation. Refunds escrow and penalizes trust score",
+        "operationId": "CustodyController_violationCustody",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Custody marked as violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustodyResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Custody not active"
+          },
+          "404": {
+            "description": "Resource not found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark custody as violation",
+        "tags": [
+          "custody"
+        ]
+      }
+    },
+    "/api/v1/admin/fee-schedules": {
+      "post": {
+        "operationId": "FeeScheduleController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeeScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create a new immutable fee schedule version",
+        "tags": [
+          "admin:fees"
+        ]
+      },
+      "get": {
+        "operationId": "FeeScheduleController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List all fee schedule versions (newest first)",
+        "tags": [
+          "admin:fees"
+        ]
+      }
+    },
+    "/api/v1/admin/fee-schedules/effective": {
+      "get": {
+        "operationId": "FeeScheduleController_effective",
+        "parameters": [
+          {
+            "name": "at",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get the schedule effective at an optional date",
+        "tags": [
+          "admin:fees"
+        ]
+      }
+    },
+    "/api/v1/admin/fee-schedules/{id}": {
+      "get": {
+        "operationId": "FeeScheduleController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "tags": [
+          "admin:fees"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/revenue": {
+      "get": {
+        "operationId": "RevenueReportController_revenue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Revenue totals from the payments ledger (admin only)",
+        "tags": [
+          "admin:reports"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/revenue/jobs/{id}": {
+      "get": {
+        "operationId": "RevenueReportController_getJob",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "tags": [
+          "admin:reports"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/revenue/jobs/{id}/csv": {
+      "get": {
+        "operationId": "RevenueReportController_getJobCsv",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "tags": [
+          "admin:reports"
+        ]
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "operationId": "UsersController_listUsers",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search by email or name (case-insensitive)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "ADMIN",
+                "SHELTER"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "SUSPENDED",
+                "DELETED"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Sort field and order, e.g. createdAt:desc or createdAt:asc",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List users (Admin only)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/me/data-export": {
+      "post": {
+        "operationId": "UsersController_requestDataExport",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Export request accepted and enqueued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportInitiatedDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Active export request already in progress"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Request personal data export (async)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/me/data-export/{id}": {
+      "get": {
+        "operationId": "UsersController_getDataExportStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Export status retrieved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportStatusResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Export request not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get personal data export status and signed download URL",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/me/data-export/{id}/download": {
+      "get": {
+        "operationId": "UsersController_downloadDataExport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expires",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sig",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP archive download stream"
+          },
+          "404": {
+            "description": "Export file not found"
+          },
+          "410": {
+            "description": "Link expired or file purged"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Download personal data export ZIP archive via short-lived signed link",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/public": {
+      "get": {
+        "operationId": "UsersController_getPublicProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public profile retrieved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProfileDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found or suspended/deleted"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get public user profile",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/{id}": {
+      "get": {
+        "operationId": "UsersController_getProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get user profile",
+        "tags": [
+          "Users"
+        ]
+      },
+      "patch": {
+        "description": "Only firstName, lastName, phone, bio and location can be changed. Email, role and trustScore are rejected.",
+        "operationId": "UsersController_updateProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Unknown or read-only field"
+          },
+          "404": {
+            "description": "User not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Update own profile",
+        "tags": [
+          "Users"
+        ]
+      },
+      "delete": {
+        "description": "Soft-deletes the account and anonymises all personal data. Blocked with code ACCOUNT_DELETION_BLOCKED while the user has an active custody, an open dispute or a funded escrow. Deleting your own account requires password re-authentication.",
+        "operationId": "UsersController_deleteProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "Wrong password"
+          },
+          "409": {
+            "description": "ACCOUNT_DELETION_BLOCKED (with reasons) or ACCOUNT_ALREADY_DELETED"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Delete an account",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/avatar": {
+      "post": {
+        "description": "JPEG, PNG or WebP up to 5 MB. The file type is verified from its magic bytes; SVG and renamed binaries are rejected with 415. Cloudinary re-encodes the image and strips EXIF metadata.",
+        "operationId": "UsersController_uploadAvatar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "avatar": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "415": {
+            "description": "Unsupported image format"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Upload an avatar",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/suspend": {
+      "post": {
+        "description": "Blocks the account immediately: the suspended user cannot authenticate with an existing token and their pet listings are removed from public search.",
+        "operationId": "UsersController_suspend",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendUserDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "User suspended"
+          },
+          "403": {
+            "description": "Forbidden - Admin only"
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "409": {
+            "description": "User is already suspended"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Suspend a user account (Admin only)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/reinstate": {
+      "post": {
+        "description": "Restores ACTIVE status, clears suspension metadata and lets the user authenticate and list pets again.",
+        "operationId": "UsersController_reinstate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User reinstated"
+          },
+          "403": {
+            "description": "Forbidden - Admin only"
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "409": {
+            "description": "User is not suspended"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Reinstate a suspended user account (Admin only)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "AuthController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "User successfully registered"
+          },
+          "409": {
+            "description": "Email already registered"
+          }
+        },
+        "summary": "Register a new user",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Login successful"
+          },
+          "401": {
+            "description": "Invalid credentials"
+          }
+        },
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "AuthController_refresh",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Token refreshed successfully"
+          },
+          "401": {
+            "description": "Invalid or reused refresh token"
+          }
+        },
+        "summary": "Refresh access token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "AuthController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Current user profile"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get current user profile",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Logged out successfully"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Logout",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/email/verify": {
+      "post": {
+        "operationId": "AuthController_verifyEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Email verified successfully"
+          },
+          "400": {
+            "description": "Invalid or expired verification token"
+          }
+        },
+        "summary": "Verify email address with a token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/email/resend": {
+      "post": {
+        "operationId": "AuthController_resendEmailVerification",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Verification email sent"
+          },
+          "409": {
+            "description": "Email already verified"
+          },
+          "429": {
+            "description": "Cooldown active (Retry-After header set)"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Re-send the email verification message",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/password/forgot": {
+      "post": {
+        "operationId": "AuthController_forgotPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Password reset request accepted"
+          }
+        },
+        "summary": "Request password reset",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/password/reset": {
+      "post": {
+        "operationId": "AuthController_resetPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password reset successful"
+          },
+          "400": {
+            "description": "Invalid or expired token"
+          }
+        },
+        "summary": "Reset password using reset token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The Health Check is successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "ok"
+                    },
+                    "info": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up"
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "error": {
+                      "type": "object",
+                      "example": {},
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "details": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up"
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The Health Check is not successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "error"
+                    },
+                    "info": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up"
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "error": {
+                      "type": "object",
+                      "example": {
+                        "redis": {
+                          "status": "down",
+                          "message": "Could not connect"
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "details": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up"
+                        },
+                        "redis": {
+                          "status": "down",
+                          "message": "Could not connect"
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/api/v1/admin/replay/{aggregateId}": {
+      "post": {
+        "description": "Reconstructs the aggregate state from its event log and compares it against the current DB state. By default runs as a dry run (no DB writes). Pass `dryRun: false` together with `confirm: true` to apply the reconstructed state. Every invocation is audit-logged.",
+        "operationId": "AdminController_replayAggregate",
+        "parameters": [
+          {
+            "name": "aggregateId",
+            "required": true,
+            "in": "path",
+            "description": "The ID of the aggregate to replay.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayEventsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay result (or applied state when dryRun is false).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventReplayResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - missing confirm flag"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden - Admin role required"
+          },
+          "404": {
+            "description": "No events found for the supplied aggregateId"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Replay an aggregate from its event log (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/audit-log": {
+      "get": {
+        "description": "Merges EventLog and AppLog into a single cursor-paginated view filtered by actor, action, entity type and date range. Queries are capped at 100 entries; ranges longer than 90 days require both `from` and `to`.",
+        "operationId": "AuditLogController_getAuditLog",
+        "parameters": [
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "description": "Filter by actor user id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "description": "Filter by action. AppLog actions match exactly; EventLog matches its event type (e.g. ADOPTION_APPROVED).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
+            "required": false,
+            "in": "query",
+            "description": "Filter by entity type. EventLog matches its entity type; AppLog matches metadata.entityType.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Start of the date range (ISO-8601). Defaults to 90 days before `to`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "End of the date range (ISO-8601). Defaults to now.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor from a previous page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit log page"
+          },
+          "400": {
+            "description": "Invalid range or cursor"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden - ADMIN or AUDITOR role required"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Query the unified audit log (admin / auditor)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/stats": {
+      "get": {
+        "description": "Returns pending approvals, open disputes, documents awaiting verification and new users in one cached response. Use `include` to request a subset of sections.",
+        "operationId": "AdminStatsController_getStats",
+        "parameters": [
+          {
+            "name": "include",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated sections to return. All sections are returned when omitted.",
+            "schema": {
+              "example": "pendingApprovals,openDisputes",
+              "type": "string",
+              "enum": [
+                "pendingApprovals",
+                "openDisputes",
+                "documentsAwaitingVerification",
+                "newUsers"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStatsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get dashboard counts (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/bulk/{resource}/{action}": {
+      "post": {
+        "description": "Each id succeeds or fails independently. Every id produces one audit entry and a per-item result is returned.",
+        "operationId": "AdminBulkController_bulk",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "adoptions",
+                "documents",
+                "pets"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "approve",
+                "reject",
+                "verify",
+                "archive"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkActionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkActionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Apply an admin action to up to 100 records (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/export": {
+      "get": {
+        "description": "Rows are streamed from a cursor-paginated query, so exports of 100k+ rows do not load the full result set into memory. Spreadsheet formula injection is neutralised in every cell.",
+        "operationId": "AdminBulkController_export",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "adoptions",
+              "type": "string",
+              "enum": [
+                "adoptions",
+                "documents",
+                "pets",
+                "users"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Stream records as CSV (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{provider}": {
+      "post": {
+        "operationId": "WebhookController_receive",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Receive a signed provider webhook (queued asynchronously)",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/v1/reviews": {
+      "post": {
+        "operationId": "ReviewsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create a review; anti-abuse checks run automatically",
+        "tags": [
+          "trust"
+        ]
+      }
+    },
+    "/api/v1/reviews/user/{userId}": {
+      "get": {
+        "operationId": "ReviewsController_listForUser",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "trust"
+        ]
+      }
+    },
+    "/api/v1/reviews/score/{userId}": {
+      "get": {
+        "operationId": "ReviewsController_score",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "trust"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/signals": {
+      "get": {
+        "operationId": "TrustAdminController_signals",
+        "parameters": [
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List abuse signals queued for moderators",
+        "tags": [
+          "admin:trust"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/reviews/flagged": {
+      "get": {
+        "operationId": "TrustAdminController_flagged",
+        "parameters": [
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Flagged reviews with the reasons they were down-weighted",
+        "tags": [
+          "admin:trust"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/signals/{id}/resolve": {
+      "post": {
+        "operationId": "TrustAdminController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveAbuseSignalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "tags": [
+          "admin:trust"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/trust": {
+      "get": {
+        "operationId": "TrustController_getTrustProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trust profile response"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get a verifiable trust profile",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/recompute": {
+      "post": {
+        "operationId": "TrustAdminController_recompute",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Verify all cached trust scores and repair drift",
+        "tags": [
+          "Trust administration"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/replay": {
+      "post": {
+        "operationId": "TrustAdminController_replay",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustBackfillDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Replay trust events into every score",
+        "tags": [
+          "Trust administration"
+        ]
+      }
+    },
+    "/api/v1/admin/trust/backfill": {
+      "post": {
+        "operationId": "TrustAdminController_backfill",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustBackfillDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Backfill scores after an algorithm upgrade",
+        "tags": [
+          "Trust administration"
+        ]
+      }
+    },
+    "/api/v1/verify/proof": {
+      "post": {
+        "operationId": "VerificationController_verify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyProofDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proof verification result"
+          }
+        },
+        "summary": "Verify a trust proof bundle without revealing payloads",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/custody/{id}/review": {
+      "post": {
+        "operationId": "ReviewsController_createCustodyReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Review created"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Review a completed custody agreement",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/adoption/{id}/review": {
+      "post": {
+        "operationId": "ReviewsController_createAdoptionReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Review created"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Review a completed adoption agreement",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/reviews": {
+      "get": {
+        "operationId": "ReviewsController_listReviews",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "recent",
+              "type": "string",
+              "enum": [
+                "recent",
+                "highest",
+                "lowest"
+              ]
+            }
+          },
+          {
+            "name": "rating",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated reviews with summary"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/reviews/{id}/response": {
+      "post": {
+        "operationId": "ReviewsController_respond",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewResponseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Respond to a review about you",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/reviews/{id}/report": {
+      "post": {
+        "operationId": "ReviewsController_report",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Report an abusive review",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/payments/quote": {
+      "post": {
+        "description": "Snapshots the current platform fee rate against an amount expressed in integer minor units. Quotes expire after 15 minutes and can be paid once.",
+        "operationId": "PaymentsController_createQuote",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQuoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Quote created"
+          },
+          "400": {
+            "description": "Invalid amount or entity link"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create a payment quote",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments": {
+      "post": {
+        "description": "Consumes the quote and creates a PENDING payment. Pay it with POST /payments/:id/pay.",
+        "operationId": "PaymentsController_createPayment",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Payment created"
+          },
+          "409": {
+            "description": "Quote already used"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create a pending payment from a quote",
+        "tags": [
+          "payments"
+        ]
+      },
+      "get": {
+        "operationId": "PaymentsController_listPayments",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "PAID",
+                "FAILED",
+                "REFUNDED",
+                "PARTIALLY_REFUNDED"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor from a previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated payments"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List the current user’s payments",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}": {
+      "get": {
+        "operationId": "PaymentsController_getPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment found"
+          },
+          "404": {
+            "description": "Payment not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get a payment with its ledger lines and refunds",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/pay": {
+      "post": {
+        "description": "With the fake provider, pass providerToken \"decline\" to simulate a failure. A successful deposit payment also funds its linked escrow.",
+        "operationId": "PaymentsController_pay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Payment paid"
+          },
+          "400": {
+            "description": "Payment declined"
+          },
+          "404": {
+            "description": "Payment not found"
+          },
+          "409": {
+            "description": "Payment is not pending"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Pay a pending payment through the configured provider",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/complete": {
+      "post": {
+        "description": "Splits the deposit into refund + penalty + platform fee using the fee rate snapshotted at quote time. Conservation always holds exactly.",
+        "operationId": "PaymentsController_complete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletePaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deposit settled"
+          },
+          "400": {
+            "description": "Not a deposit or bad penalty"
+          },
+          "409": {
+            "description": "Not paid or already settled"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Settle a paid deposit",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/refunds": {
+      "post": {
+        "description": "Refunds are capped at the remaining refundable balance and can never exceed it, even under concurrent requests.",
+        "operationId": "PaymentsController_refund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Refund completed"
+          },
+          "400": {
+            "description": "Refund exceeds the cap"
+          },
+          "409": {
+            "description": "Payment is not refundable"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Issue a (partial) refund",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/receipt": {
+      "get": {
+        "description": "Generates the receipt on first access (idempotently) and returns a short-lived signed URL to download the private PDF.",
+        "operationId": "PaymentsController_getReceipt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed receipt URL"
+          },
+          "400": {
+            "description": "Payment is not paid"
+          },
+          "404": {
+            "description": "Payment not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get a signed URL for a payment receipt",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/receipts/download/{token}": {
+      "get": {
+        "description": "The token is short-lived and bound to one payment and receipt number. Receipt files are stored privately and are only reachable through this endpoint.",
+        "operationId": "ReceiptsController_download",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "Signed receipt download token",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Receipt PDF"
+          },
+          "401": {
+            "description": "Invalid receipt link"
+          },
+          "404": {
+            "description": "Receipt not found"
+          },
+          "410": {
+            "description": "Receipt link has expired"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Download a receipt PDF using a signed URL",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/flags": {
+      "get": {
+        "description": "Public endpoint. Signed-in callers receive role- and rollout-aware values; flags evaluate to false for anonymous callers. Unknown requested keys are omitted.",
+        "operationId": "FlagsController_getFlags",
+        "parameters": [
+          {
+            "name": "keys",
+            "required": false,
+            "in": "query",
+            "description": "Optional comma-separated keys. Unknown keys are omitted from the response.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluatedFlagsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get evaluated feature flags for the current caller",
+        "tags": [
+          "flags"
+        ]
+      }
+    },
+    "/api/v1/admin/flags": {
+      "get": {
+        "operationId": "AdminFlagsController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeatureFlagDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List all feature flags (admin only)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminFlagsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeatureFlagDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create a feature flag (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/flags/{key}": {
+      "patch": {
+        "operationId": "AdminFlagsController_update",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeatureFlagDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Update a feature flag (admin only)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminFlagsController_remove",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Delete a feature flag (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Pet Adoption API",
+    "description": "API documentation for the Pet Adoption platform",
+    "version": "1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "JWT-auth": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "in": "header"
+      }
+    },
+    "schemas": {
+      "CreatePetDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Pet name"
+          },
+          "species": {
+            "type": "string",
+            "enum": [
+              "DOG",
+              "CAT",
+              "BIRD",
+              "RABBIT",
+              "OTHER"
+            ],
+            "description": "Species (e.g., DOG, CAT)"
+          },
+          "breed": {
+            "type": "string",
+            "description": "Breed"
+          },
+          "age": {
+            "type": "number",
+            "description": "Age in years"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "MALE",
+              "FEMALE"
+            ],
+            "description": "Gender"
+          },
+          "size": {
+            "type": "string",
+            "enum": [
+              "SMALL",
+              "MEDIUM",
+              "LARGE"
+            ],
+            "description": "Size"
+          },
+          "color": {
+            "type": "string",
+            "description": "Color"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description"
+          },
+          "images": {
+            "description": "Image URLs",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "city": {
+            "type": "string",
+            "description": "City where the pet is located (coarse, safe to expose)",
+            "example": "Berlin"
+          },
+          "state": {
+            "type": "string",
+            "description": "State / province / region where the pet is located",
+            "example": "Berlin"
+          },
+          "country": {
+            "type": "string",
+            "description": "Country where the pet is located",
+            "example": "Germany"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "Listing latitude. Stored rounded to ~100 m (3 decimal places) so an owner’s exact address is never persisted.",
+            "example": 52.52
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Listing longitude. Stored rounded to ~100 m (3 decimal places) so an owner’s exact address is never persisted.",
+            "example": 13.405
+          }
+        },
+        "required": [
+          "name",
+          "species"
+        ]
+      },
+      "UpdatePetDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Pet name"
+          },
+          "species": {
+            "type": "string",
+            "enum": [
+              "DOG",
+              "CAT",
+              "BIRD",
+              "RABBIT",
+              "OTHER"
+            ],
+            "description": "Species (e.g., DOG, CAT)"
+          },
+          "breed": {
+            "type": "string",
+            "description": "Breed"
+          },
+          "age": {
+            "type": "number",
+            "description": "Age in years"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "MALE",
+              "FEMALE"
+            ],
+            "description": "Gender"
+          },
+          "size": {
+            "type": "string",
+            "enum": [
+              "SMALL",
+              "MEDIUM",
+              "LARGE"
+            ],
+            "description": "Size"
+          },
+          "color": {
+            "type": "string",
+            "description": "Color"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description"
+          },
+          "images": {
+            "description": "Image URLs",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "city": {
+            "type": "string",
+            "description": "City where the pet is located (coarse, safe to expose)",
+            "example": "Berlin"
+          },
+          "state": {
+            "type": "string",
+            "description": "State / province / region where the pet is located",
+            "example": "Berlin"
+          },
+          "country": {
+            "type": "string",
+            "description": "Country where the pet is located",
+            "example": "Germany"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "Listing latitude. Stored rounded to ~100 m (3 decimal places) so an owner’s exact address is never persisted.",
+            "example": 52.52
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Listing longitude. Stored rounded to ~100 m (3 decimal places) so an owner’s exact address is never persisted.",
+            "example": 13.405
+          }
+        }
+      },
+      "CreateAdoptionDto": {
+        "type": "object",
+        "properties": {
+          "petId": {
+            "type": "string",
+            "example": "uuid-of-pet"
+          },
+          "notes": {
+            "type": "string",
+            "example": "I would love to adopt this pet"
+          }
+        },
+        "required": [
+          "petId"
+        ]
+      },
+      "ApprovalPetDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Buddy"
+          },
+          "species": {
+            "type": "string",
+            "example": "DOG"
+          },
+          "imageUrl": {
+            "type": "object",
+            "nullable": true,
+            "example": "https://example.com/buddy.jpg"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "species"
+        ]
+      },
+      "ApprovalPartyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "firstName": {
+            "type": "string",
+            "example": "Jane"
+          },
+          "lastName": {
+            "type": "string",
+            "example": "Doe"
+          },
+          "email": {
+            "type": "string",
+            "example": "jane@example.com"
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "email"
+        ]
+      },
+      "ApprovalResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "example": "APPROVED",
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "notes": {
+            "type": "object",
+            "nullable": true,
+            "example": "Looks good"
+          },
+          "petId": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "adopterId": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "escrowId": {
+            "type": "object",
+            "nullable": true,
+            "example": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "updatedAt": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "pet": {
+            "$ref": "#/components/schemas/ApprovalPetDto"
+          },
+          "adopter": {
+            "$ref": "#/components/schemas/ApprovalPartyDto"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/ApprovalPartyDto"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "petId",
+          "adopterId",
+          "ownerId",
+          "createdAt",
+          "updatedAt",
+          "pet",
+          "adopter",
+          "owner"
+        ]
+      },
+      "RejectAdoptionDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Optional reason for rejecting the adoption request",
+            "example": "Incomplete documentation",
+            "maxLength": 500
+          }
+        }
+      },
+      "RejectDocumentDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "FunnelStageDto": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "example": "REQUESTED"
+          },
+          "count": {
+            "type": "number",
+            "example": 100
+          },
+          "conversionRate": {
+            "type": "number",
+            "example": 100,
+            "description": "Percentage of the REQUESTED stage"
+          }
+        },
+        "required": [
+          "stage",
+          "count",
+          "conversionRate"
+        ]
+      },
+      "DropOffReasonDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "REJECTED"
+          },
+          "count": {
+            "type": "number",
+            "example": 10
+          },
+          "rate": {
+            "type": "number",
+            "example": 10
+          }
+        },
+        "required": [
+          "reason",
+          "count",
+          "rate"
+        ]
+      },
+      "StageMedianDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "REQUESTED"
+          },
+          "to": {
+            "type": "string",
+            "example": "APPROVED"
+          },
+          "medianDays": {
+            "type": "object",
+            "example": 1.5,
+            "nullable": true,
+            "description": "Median days between the two stages, computed in SQL"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "medianDays"
+        ]
+      },
+      "AdoptionBreakdownDto": {
+        "type": "object",
+        "properties": {
+          "species": {
+            "type": "string",
+            "example": "DOG"
+          },
+          "ageBand": {
+            "type": "string",
+            "example": "ADULT"
+          },
+          "size": {
+            "type": "string",
+            "example": "MEDIUM"
+          },
+          "requested": {
+            "type": "number",
+            "example": 10
+          },
+          "completed": {
+            "type": "number",
+            "example": 4
+          },
+          "completionRate": {
+            "type": "number",
+            "example": 40
+          }
+        },
+        "required": [
+          "species",
+          "ageBand",
+          "size",
+          "requested",
+          "completed",
+          "completionRate"
+        ]
+      },
+      "AdoptionSuccessDto": {
+        "type": "object",
+        "properties": {
+          "completed": {
+            "type": "number",
+            "example": 100
+          },
+          "successful": {
+            "type": "number",
+            "example": 92
+          },
+          "definition": {
+            "type": "string",
+            "example": "Completed and not returned/cancelled within 30 days"
+          }
+        },
+        "required": [
+          "completed",
+          "successful",
+          "definition"
+        ]
+      },
+      "AdoptionFunnelDto": {
+        "type": "object",
+        "properties": {
+          "windowDays": {
+            "type": "number",
+            "example": 365
+          },
+          "successDefinition": {
+            "type": "string",
+            "example": "Completed and not returned or cancelled within 30 days"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunnelStageDto"
+            }
+          },
+          "dropOffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DropOffReasonDto"
+            }
+          },
+          "medians": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StageMedianDto"
+            }
+          },
+          "breakdown": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionBreakdownDto"
+            }
+          },
+          "success": {
+            "$ref": "#/components/schemas/AdoptionSuccessDto"
+          }
+        },
+        "required": [
+          "windowDays",
+          "successDefinition",
+          "stages",
+          "dropOffs",
+          "medians",
+          "breakdown",
+          "success"
+        ]
+      },
+      "ProjectionStateDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "daily_aggregates"
+          },
+          "lastProcessedAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "lastRunAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rowCount": {
+            "type": "number",
+            "example": 42
+          },
+          "refreshLagSeconds": {
+            "type": "object",
+            "nullable": true,
+            "example": 120
+          },
+          "refreshIntervalSeconds": {
+            "type": "number",
+            "example": 300
+          }
+        },
+        "required": [
+          "key",
+          "lastRunAt",
+          "rowCount",
+          "refreshIntervalSeconds"
+        ]
+      },
+      "CreateCustodyDto": {
+        "type": "object",
+        "properties": {
+          "petId": {
+            "type": "string",
+            "example": "123e4567-e89b-12d3-a456-426614174000",
+            "description": "UUID of the pet to request custody for"
+          },
+          "startDate": {
+            "type": "string",
+            "example": "2024-12-25T00:00:00.000Z",
+            "description": "Start date of the custody period (must be in the future)"
+          },
+          "durationDays": {
+            "type": "number",
+            "example": 14,
+            "description": "Duration of custody in days (minimum 1, maximum 90)",
+            "minimum": 1,
+            "maximum": 90
+          },
+          "depositAmount": {
+            "type": "number",
+            "example": 100,
+            "description": "Optional refundable deposit amount"
+          }
+        },
+        "required": [
+          "petId",
+          "startDate",
+          "durationDays"
+        ]
+      },
+      "PetResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "123e4567-e89b-12d3-a456-426614174000"
+          },
+          "name": {
+            "type": "string",
+            "example": "Buddy"
+          },
+          "species": {
+            "type": "string",
+            "example": "DOG"
+          },
+          "breed": {
+            "type": "string",
+            "example": "Golden Retriever",
+            "nullable": true
+          },
+          "age": {
+            "type": "number",
+            "example": 3,
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "example": "Friendly and energetic dog",
+            "nullable": true
+          },
+          "imageUrl": {
+            "type": "string",
+            "example": "https://example.com/image.jpg",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "species",
+          "breed",
+          "age",
+          "description",
+          "imageUrl"
+        ]
+      },
+      "CustodyResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "123e4567-e89b-12d3-a456-426614174000"
+          },
+          "status": {
+            "type": "string",
+            "example": "PENDING"
+          },
+          "type": {
+            "type": "string",
+            "example": "TEMPORARY"
+          },
+          "depositAmount": {
+            "nullable": true,
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "example": "100.00",
+            "description": "Deposit amount; decimals are serialized as strings by Prisma"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2024-12-25T00:00:00.000Z"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-01-08T00:00:00.000Z",
+            "nullable": true
+          },
+          "petId": {
+            "type": "string",
+            "example": "123e4567-e89b-12d3-a456-426614174000"
+          },
+          "holderId": {
+            "type": "string",
+            "example": "123e4567-e89b-12d3-a456-426614174000"
+          },
+          "escrowId": {
+            "type": "object",
+            "example": "123e4567-e89b-12d3-a456-426614174000",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2024-12-20T00:00:00.000Z"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2024-12-20T00:00:00.000Z"
+          },
+          "pet": {
+            "$ref": "#/components/schemas/PetResponseDto"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "type",
+          "depositAmount",
+          "startDate",
+          "endDate",
+          "petId",
+          "holderId",
+          "escrowId",
+          "createdAt",
+          "updatedAt",
+          "pet"
+        ]
+      },
+      "CreateFeeScheduleDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "DataExportInitiatedDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "87f3b8e4-b77e-4076-a05e-57bba1ebf1e1"
+          },
+          "requestId": {
+            "type": "string",
+            "example": "87f3b8e4-b77e-4076-a05e-57bba1ebf1e1"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PROCESSING",
+              "COMPLETED",
+              "FAILED",
+              "EXPIRED"
+            ],
+            "example": "PENDING"
+          },
+          "message": {
+            "type": "string",
+            "example": "Data export request enqueued successfully"
+          }
+        },
+        "required": [
+          "id",
+          "requestId",
+          "status",
+          "message"
+        ]
+      },
+      "DataExportStatusResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "87f3b8e4-b77e-4076-a05e-57bba1ebf1e1"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PROCESSING",
+              "COMPLETED",
+              "FAILED",
+              "EXPIRED"
+            ],
+            "example": "COMPLETED"
+          },
+          "downloadUrl": {
+            "type": "string",
+            "example": "/users/me/data-export/87f3b8e4.../download?expires=...&sig=..."
+          },
+          "expiresAt": {
+            "type": "string",
+            "example": "2026-10-29T12:00:00.000Z",
+            "description": "Expiration date of the export file (7 days)"
+          },
+          "linkExpiresAt": {
+            "type": "string",
+            "example": "2026-10-22T13:15:00.000Z",
+            "description": "Expiration date of the signed download link (15 minutes)"
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-10-22T13:00:00.000Z"
+          },
+          "message": {
+            "type": "string",
+            "example": "File auto-purged after 7 days"
+          },
+          "error": {
+            "type": "string",
+            "example": "Failed to process export"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "createdAt"
+        ]
+      },
+      "RatingSummaryDto": {
+        "type": "object",
+        "properties": {
+          "average": {
+            "type": "number",
+            "example": 5,
+            "description": "Average rating score"
+          },
+          "count": {
+            "type": "number",
+            "example": 10,
+            "description": "Total count of reviews"
+          }
+        },
+        "required": [
+          "average",
+          "count"
+        ]
+      },
+      "PublicProfileDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+            "description": "User ID"
+          },
+          "displayName": {
+            "type": "string",
+            "example": "John D.",
+            "description": "Display name formatted as First Name + Last Initial"
+          },
+          "avatarUrl": {
+            "type": "object",
+            "example": "https://example.com/avatar.jpg",
+            "nullable": true,
+            "description": "Avatar URL"
+          },
+          "memberSince": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z",
+            "description": "Registration date in ISO string format"
+          },
+          "verifiedBadges": {
+            "example": [
+              "VERIFIED_SHELTER"
+            ],
+            "description": "List of badges earned by user",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "completedAgreements": {
+            "type": "number",
+            "example": 3,
+            "description": "Count of completed adoptions and custody agreements"
+          },
+          "ratingSummary": {
+            "nullable": true,
+            "description": "Summary of ratings/reviews",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RatingSummaryDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "avatarUrl",
+          "memberSince",
+          "verifiedBadges",
+          "completedAgreements",
+          "ratingSummary"
+        ]
+      },
+      "UpdateUserDto": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "example": "John"
+          },
+          "lastName": {
+            "type": "string",
+            "example": "Doe"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+2348012345678"
+          },
+          "bio": {
+            "type": "string",
+            "example": "Dog lover, weekend volunteer."
+          },
+          "location": {
+            "type": "string",
+            "example": "Lagos, Nigeria"
+          }
+        }
+      },
+      "DeleteAccountDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "example": "StrongPassword123",
+            "description": "Required when deleting your own account; ignored for admin deletions."
+          }
+        }
+      },
+      "SuspendUserDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why the account is being suspended (stored on the user record)",
+            "example": "Repeated violation of the platform trust policy",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "RegisterDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "user@email.com",
+            "description": "Registered email address"
+          },
+          "password": {
+            "type": "string",
+            "example": "StrongPassword123",
+            "description": "User password has minimum length of 8 characters"
+          },
+          "firstName": {
+            "type": "string",
+            "example": "Bola"
+          },
+          "lastName": {
+            "type": "string",
+            "example": "Bimbo"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "firstName",
+          "lastName"
+        ]
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "user@email.com",
+            "description": "Registered email address"
+          },
+          "password": {
+            "type": "string",
+            "example": "StrongPassword123",
+            "description": "User password"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "VerifyEmailDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Verification token delivered by email",
+            "example": "a1b2c3..."
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "ForgotPasswordDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "user@example.com"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "ResetPasswordDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "example": "secure_reset_token_string"
+          },
+          "newPassword": {
+            "type": "string",
+            "example": "NewStrongPass123"
+          }
+        },
+        "required": [
+          "token",
+          "newPassword"
+        ]
+      },
+      "ReplayEventsDto": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean",
+            "description": "If true (default), only compute replayed state — no DB writes. If false, applies corrected state to the DB (requires `confirm: true`).",
+            "default": true
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Required when `dryRun: false`. Confirms the admin intends to mutate DB state. Without it, the endpoint returns 400.",
+            "default": false
+          },
+          "upToSequence": {
+            "type": "number",
+            "description": "Optional. Replay only the first N events for this aggregate (index-based; events are ordered by createdAt ASC).",
+            "minimum": 1
+          }
+        }
+      },
+      "EventReplayResponseDto": {
+        "type": "object",
+        "properties": {
+          "aggregateId": {
+            "type": "string",
+            "description": "The aggregate ID that was replayed."
+          },
+          "aggregateType": {
+            "type": "string",
+            "description": "Detected aggregate type (USER, PET, ADOPTION, CUSTODY, ESCROW).",
+            "enum": [
+              "USER",
+              "PET",
+              "ADOPTION",
+              "CUSTODY",
+              "ESCROW",
+              "REVIEW"
+            ]
+          },
+          "eventsProcessed": {
+            "type": "number",
+            "description": "Number of events processed during the replay.",
+            "example": 4
+          },
+          "replayedState": {
+            "type": "object",
+            "description": "The state reconstructed by replaying the events. Shape depends on aggregate type.",
+            "example": {
+              "status": "COMPLETED"
+            }
+          },
+          "discrepancies": {
+            "description": "List of fields where the replayed state differs from the current DB state, formatted as \"field: replayed=X, current=Y\". Empty when state matches.",
+            "example": [
+              "status: replayed=COMPLETED, current=APPROVED"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "appliedToDb": {
+            "type": "boolean",
+            "description": "Whether the replayed state was applied to the database. Always false when dryRun is true."
+          }
+        },
+        "required": [
+          "aggregateId",
+          "aggregateType",
+          "eventsProcessed",
+          "replayedState",
+          "discrepancies",
+          "appliedToDb"
+        ]
+      },
+      "AdminStatsDto": {
+        "type": "object",
+        "properties": {
+          "pendingApprovals": {
+            "type": "number",
+            "description": "Adoption requests in REQUESTED or PENDING state.",
+            "minimum": 0
+          },
+          "openDisputes": {
+            "type": "number",
+            "description": "Escrows in DISPUTED state.",
+            "minimum": 0
+          },
+          "documentsAwaitingVerification": {
+            "type": "number",
+            "description": "Documents with verification status PENDING.",
+            "minimum": 0
+          },
+          "newUsers": {
+            "type": "number",
+            "description": "Non-deleted users created in the last 7 days.",
+            "minimum": 0
+          },
+          "since": {
+            "type": "string",
+            "description": "Lower bound of the new-users window. Present only when newUsers is included."
+          },
+          "generatedAt": {
+            "type": "string",
+            "description": "Time at which this snapshot was computed."
+          }
+        },
+        "required": [
+          "pendingApprovals",
+          "openDisputes",
+          "documentsAwaitingVerification",
+          "newUsers",
+          "generatedAt"
+        ]
+      },
+      "BulkActionDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "maxItems": 100,
+            "example": [
+              "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "description": "Mandatory reason recorded in one audit entry per item.",
+            "example": "Verified supporting documents"
+          }
+        },
+        "required": [
+          "ids",
+          "reason"
+        ]
+      },
+      "BulkActionResultDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "description": "Failure reason when success is false."
+          }
+        },
+        "required": [
+          "id",
+          "success"
+        ]
+      },
+      "BulkActionResponseDto": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkActionResultDto"
+            }
+          },
+          "succeeded": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "results",
+          "succeeded",
+          "failed"
+        ]
+      },
+      "CreateReviewDto": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "body": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "rating",
+          "title",
+          "body"
+        ]
+      },
+      "ResolveAbuseSignalDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "TrustBackfillDto": {
+        "type": "object",
+        "properties": {
+          "algorithmVersion": {
+            "type": "string"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "default": true
+          },
+          "confirm": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "TrustProofEntryDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "anchorBatchId": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "eventId",
+          "hash"
+        ]
+      },
+      "VerifyProofDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "algorithmVersion": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number"
+          },
+          "eventIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "proofs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustProofEntryDto"
+            }
+          },
+          "rootHash": {
+            "type": "string"
+          },
+          "anchoredThrough": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "version",
+          "userId",
+          "algorithmVersion",
+          "score",
+          "eventIds",
+          "proofs",
+          "rootHash"
+        ]
+      },
+      "CreateReviewResponseDto": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "CreateReviewReportDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "SPAM",
+              "ABUSE",
+              "OFFENSIVE",
+              "IRRELEVANT",
+              "OTHER"
+            ]
+          },
+          "details": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "CreateQuoteDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "DEPOSIT",
+              "FEE",
+              "TOPUP",
+              "REFUND"
+            ],
+            "description": "What the payment is for."
+          },
+          "amountMinor": {
+            "type": "string",
+            "example": "10000000",
+            "description": "Amount in integer minor units, as a decimal string (e.g. stroops for XLM)."
+          },
+          "currency": {
+            "type": "string",
+            "example": "XLM",
+            "default": "XLM"
+          },
+          "escrowId": {
+            "type": "string",
+            "description": "Escrow this payment funds."
+          },
+          "custodyId": {
+            "type": "string",
+            "description": "Custody agreement this payment relates to."
+          },
+          "adoptionId": {
+            "type": "string",
+            "description": "Adoption this payment relates to."
+          }
+        },
+        "required": [
+          "purpose",
+          "amountMinor"
+        ]
+      },
+      "CreatePaymentDto": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "quoteId"
+        ]
+      },
+      "PayPaymentDto": {
+        "type": "object",
+        "properties": {
+          "providerToken": {
+            "type": "string",
+            "description": "Provider token. Use \"decline\" with the fake provider to simulate a failure."
+          }
+        }
+      },
+      "CompletePaymentDto": {
+        "type": "object",
+        "properties": {
+          "penaltyMinor": {
+            "type": "string",
+            "example": "0",
+            "description": "Penalty in minor units withheld from a deposit before the refund is computed."
+          }
+        }
+      },
+      "RefundPaymentDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "string",
+            "example": "2500",
+            "description": "Refund amount in integer minor units, as a decimal string."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "providerToken": {
+            "type": "string",
+            "description": "Provider token. Use \"decline\" with the fake provider to simulate a failure."
+          }
+        },
+        "required": [
+          "amountMinor"
+        ]
+      },
+      "EvaluatedFlagsDto": {
+        "type": "object",
+        "properties": {
+          "flags": {
+            "type": "object",
+            "description": "Map of known flag keys to their evaluated value for the caller. Unknown keys are omitted and disabled flags evaluate to false.",
+            "example": {
+              "new-adoption-flow": true
+            },
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          }
+        },
+        "required": [
+          "flags"
+        ]
+      },
+      "FeatureFlagDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "rolloutPercentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "targetRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "ADMIN",
+                "SHELTER",
+                "AUDITOR"
+              ]
+            }
+          },
+          "description": {
+            "type": "object",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "enabled",
+          "rolloutPercentage",
+          "targetRoles",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateFeatureFlagDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "new-adoption-flow",
+            "description": "Stable key used by clients to evaluate the flag."
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "rolloutPercentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0
+          },
+          "targetRoles": {
+            "type": "array",
+            "default": [],
+            "items": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "ADMIN",
+                "SHELTER",
+                "AUDITOR"
+              ]
+            }
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
+      "UpdateFeatureFlagDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "new-adoption-flow",
+            "description": "Stable key used by clients to evaluate the flag."
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "rolloutPercentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0
+          },
+          "targetRoles": {
+            "type": "array",
+            "default": [],
+            "items": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "ADMIN",
+                "SHELTER",
+                "AUDITOR"
+              ]
+            }
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "ErrorDetailDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "example": "email"
+          },
+          "message": {
+            "type": "string",
+            "example": "email must be a valid email address"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ErrorResponseDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 400,
+            "description": "HTTP status code"
+          },
+          "code": {
+            "type": "string",
+            "example": "VALIDATION_ERROR",
+            "description": "Stable error code"
+          },
+          "message": {
+            "description": "Human-readable error message",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "details": {
+            "description": "Validation details, when applicable",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetailDto"
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000",
+            "description": "Request identifier echoed in the X-Request-Id header"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-10-22T00:00:00.000Z",
+            "description": "Timestamp of the response (ISO 8601)"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/v1/auth/register",
+            "description": "Request path"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "requestId",
+          "timestamp",
+          "path"
+        ]
+      },
+      "DisputeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "escrowId": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "adoptionId": {
+            "type": "object",
+            "nullable": true,
+            "example": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "example": "OPEN",
+            "enum": [
+              "OPEN",
+              "RESOLVED"
+            ]
+          },
+          "reason": {
+            "type": "object",
+            "nullable": true,
+            "example": "Funds not released"
+          },
+          "openedAt": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "resolvedAt": {
+            "type": "object",
+            "nullable": true,
+            "example": "2026-01-02T00:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "escrowId",
+          "status",
+          "openedAt"
+        ]
+      },
+      "MoneyDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "example": "100.00",
+            "description": "Decimal string, never a float"
+          },
+          "currency": {
+            "type": "string",
+            "example": "XLM",
+            "description": "ISO asset or currency code"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ]
+      },
+      "NotificationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "example": "ADOPTION_APPROVED"
+          },
+          "title": {
+            "type": "string",
+            "example": "Adoption approved"
+          },
+          "message": {
+            "type": "string",
+            "example": "Your adoption request was approved."
+          },
+          "readAt": {
+            "type": "object",
+            "nullable": true,
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "message",
+          "createdAt"
+        ]
+      },
+      "PaymentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "escrowId": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/MoneyDto"
+          },
+          "status": {
+            "type": "string",
+            "example": "FUNDED"
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "escrowId",
+          "amount",
+          "status",
+          "createdAt"
+        ]
+      }
+    }
+  }
+}

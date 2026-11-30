@@ -4,7 +4,7 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { AppLogger } from './common/logger/logger.service';
 import { ValidationPipe } from '@nestjs/common';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import express, {
   type NextFunction,
@@ -12,10 +12,13 @@ import express, {
   type Response,
 } from 'express';
 import { config as dotenvConfig } from 'dotenv';
-import { ErrorResponseDto } from './common/dto/error-response.dto';
-import { ErrorDetailDto } from './common/dto/error-response.dto';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { validateEnv } from './config/env.validation';
+import {
+  API_PREFIX,
+  createOpenApiDocument,
+  SWAGGER_PATH,
+} from './common/openapi';
 import { MetricsService } from './metrics/metrics.service';
 import { httpMetricsMiddleware } from './metrics/metrics.middleware';
 import { metricsBasicAuth } from './metrics/metrics.auth';
@@ -26,10 +29,6 @@ import { MetricsCollector } from './metrics/metrics.collector';
 dotenvConfig();
 validateEnv();
 
-// API versioning decision: literal prefixing via setGlobalPrefix('api/v1').
-// See docs/API_VERSIONING.md for the rationale.
-const API_PREFIX = 'api/v1';
-
 async function bootstrap() {
   // `rawBody` is required for HMAC verification of inbound webhooks. Nest
   // attaches the unmodified bytes before JSON parsing so signatures can be
@@ -38,18 +37,24 @@ async function bootstrap() {
   app.use((req: Request, _res: Response, next: NextFunction) => {
     const request = req as Request & { cookies: Record<string, string> };
     const cookieHeader = request.headers.cookie;
+    const cookies: Record<string, string> = {};
     if (cookieHeader) {
-      const cookies: Record<string, string> = {};
       cookieHeader.split(';').forEach((cookie: string) => {
-        const parts = cookie.split('=');
-        if (parts.length === 2) {
-          cookies[parts[0].trim()] = decodeURIComponent(parts[1].trim());
+        const separatorIndex = cookie.indexOf('=');
+        if (separatorIndex > 0) {
+          try {
+            cookies[cookie.slice(0, separatorIndex).trim()] =
+              decodeURIComponent(cookie.slice(separatorIndex + 1).trim());
+          } catch {
+            cookies[cookie.slice(0, separatorIndex).trim()] = '';
+          }
         }
       });
       request.cookies = cookies;
     } else {
       request.cookies = {};
     }
+    (req as Request & { cookies: Record<string, string> }).cookies = cookies;
     next();
   });
   // TODO(#215): Add server-side TOTP enrollment, challenge, and recovery flows.
@@ -59,11 +64,14 @@ async function bootstrap() {
   const metrics = app.get(MetricsService);
   const collector = app.get(MetricsCollector);
   // Authenticate before any HTTP route can serve /metrics, regardless of prefix.
-  app.use('/metrics', metricsBasicAuth(
-    configService.get<string>('metrics.username'),
-    configService.get<string>('metrics.password'),
-  ));
-  app.getHttpAdapter().get('/metrics', async (_req, res) => {
+  app.use(
+    '/metrics',
+    metricsBasicAuth(
+      configService.get<string>('metrics.username'),
+      configService.get<string>('metrics.password'),
+    ),
+  );
+  app.getHttpAdapter().get('/metrics', async (_req, res: Response) => {
     try {
       await collector.collect();
       const body = await metrics.registry.metrics();
@@ -156,26 +164,8 @@ async function bootstrap() {
   app.setGlobalPrefix(API_PREFIX, { exclude: ['health', 'metrics'] });
 
   // 10. Swagger at root-level /api, intentionally not under the API prefix.
-  const documentConfig = new DocumentBuilder()
-    .setTitle('Pet Adoption API')
-    .setDescription('API documentation for the Pet Adoption platform')
-    .setVersion('1.0')
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        in: 'header',
-      },
-      'JWT-auth',
-    )
-    .build();
-
-  const document = SwaggerModule.createDocument(app, documentConfig, {
-    extraModels: [ErrorResponseDto, ErrorDetailDto],
-  });
-
-  SwaggerModule.setup('api', app, document, { useGlobalPrefix: false });
+  const document = createOpenApiDocument(app);
+  SwaggerModule.setup(SWAGGER_PATH, app, document, { useGlobalPrefix: false });
 
   await app.listen(port, '0.0.0.0');
 

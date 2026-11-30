@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { CheckPolicy } from '../common/policies/check-policy.decorator';
 import { PolicyAction, PolicySubject } from '../common/policies/policy.types';
@@ -111,7 +112,7 @@ export class CustodyController {
       'Not Found - Custody does not exist, or you are not its holder',
   })
   async returnCustody(
-    @Param('id') custodyId: string,
+    @Param('id', ParseUUIDPipe) custodyId: string,
   ): Promise<CustodyResponseDto> {
     return this.custodyService.returnCustody(custodyId);
   }
@@ -141,7 +142,7 @@ export class CustodyController {
       'Not Found - Custody does not exist, or you are neither its holder nor the pet owner',
   })
   async violationCustody(
-    @Param('id') custodyId: string,
+    @Param('id', ParseUUIDPipe) custodyId: string,
   ): Promise<CustodyResponseDto> {
     return this.custodyService.violationCustody(custodyId);
   }
