@@ -28,6 +28,9 @@ import { TrustRecomputeScheduler } from './trust-recompute.scheduler';
 import { TrustController } from './trust.controller';
 import { TrustAdminController } from './trust-admin.controller';
 import { VerificationController } from './verification.controller';
+import { BadgeRulesService } from './badges/badge-rules.service';
+import { BadgeService } from './badges/badge.service';
+import { BadgesController } from './badges/badges.controller';
 
 @Module({
   imports: [PrismaModule, LoggingModule, EventsModule],
@@ -93,6 +96,8 @@ import { VerificationController } from './verification.controller';
     TrustProjectionService,
     TrustProfileService,
     TrustRecomputeScheduler,
+    BadgeRulesService,
+    BadgeService,
   ],
   exports: [
     AntiAbuseService,
@@ -102,6 +107,7 @@ import { VerificationController } from './verification.controller';
     TrustProofService,
     TrustProjectionService,
     TrustScoreService,
+    BadgeService,
   ],
 })
 export class TrustModule {}

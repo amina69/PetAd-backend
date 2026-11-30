@@ -6,6 +6,8 @@ import {
   TrustEventMapperService,
 } from './trust-event-mapper.service';
 import { TrustScoreService } from './trust-score.service';
+import { BadgeService } from './badges/badge.service';
+import type { AwardedBadgeView } from './badges/badge.service';
 
 @Injectable()
 export class TrustProjectionService {
@@ -15,7 +17,24 @@ export class TrustProjectionService {
     private readonly prisma: PrismaService,
     private readonly mapper: TrustEventMapperService,
     private readonly scores: TrustScoreService,
+    private readonly badges: BadgeService,
   ) {}
+
+  /**
+   * Re-runs the badge rules for a user after a trust-affecting decision, so
+   * awards and revocations reflect the new state immediately.
+   */
+  async recalculate(userId: string): Promise<AwardedBadgeView[]> {
+    try {
+      return await this.badges.evaluate(userId);
+    } catch (error) {
+      this.logger.error(
+        `Unable to recompute badges for ${userId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      return [];
+    }
+  }
 
   async processSourceEvent(sourceEventId: string): Promise<boolean> {
     const event = await this.prisma.eventLog.findUnique({

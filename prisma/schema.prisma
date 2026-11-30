@@ -95,6 +95,8 @@ enum EventEntityType {
   CUSTODY
   ESCROW
   REVIEW
+  PAYMENT
+  BADGE
 }
 
 enum EventType {
@@ -133,6 +135,17 @@ enum EventType {
   USER_SUSPENDED
   USER_REINSTATED
   USER_DELETED
+  PAYMENT_REFUNDED
+  REFUND_REQUESTED
+  REFUND_APPROVED
+  REFUND_DENIED
+  REVIEW_REPORTED
+  REVIEW_HIDDEN
+  REVIEW_RESTORED
+  REVIEW_DELETED
+  RATING_SUMMARY_UPDATED
+  BADGE_AWARDED
+  BADGE_REVOKED
 }
 
 enum TrustEventType {
@@ -158,6 +171,31 @@ enum ReviewReportReason {
   OFFENSIVE
   IRRELEVANT
   OTHER
+}
+
+enum ReviewReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum BadgeCode {
+  ID_VERIFIED
+  TRUSTED_ADOPTER
+  VERIFIED_SHELTER
+  CLEAN_RECORD_12M
+}
+
+enum UserBadgeStatus {
+  AWARDED
+  REVOKED
+}
+
+enum RefundRequestStatus {
+  PENDING
+  APPROVED
+  PARTIALLY_APPROVED
+  DENIED
 }
 
 enum LogLevel {
@@ -220,10 +258,14 @@ enum WebhookDeliveryStatus {
   SKIPPED
 }
 
+// Moderation state of a review. Hidden and deleted reviews stay in the table
+// for audit but never count towards ratings or trust; FLAGGED marks an
+// abuse-flagged review awaiting moderation.
 enum ReviewStatus {
   VISIBLE
   FLAGGED
   HIDDEN
+  DELETED
 }
 
 enum AbuseSignalType {
@@ -282,6 +324,11 @@ model User {
 
   trustScore Float @default(50)
 
+  // Persisted aggregate of VISIBLE reviews, recomputed by review moderation
+  // so hidden reviews never count towards the public rating.
+  ratingAverage Float? @map("rating_average")
+  ratingCount   Int    @default(0) @map("rating_count")
+
   // Profile fields editable through PATCH /users/:id
   phone    String?
   bio      String?
@@ -326,6 +373,13 @@ model User {
   reviewsReceived    Review[]         @relation("ReviewsReceived")
   reviewResponses    ReviewResponse[] @relation("ReviewResponses")
   reviewReports      ReviewReport[]   @relation("ReviewReports")
+  moderatedReviews   Review[]         @relation("ReviewModerator")
+  resolvedReports    ReviewReport[]   @relation("ReviewReportResolver")
+
+  refundRequests  RefundRequest[] @relation("RefundRequester")
+  refundDecisions RefundRequest[] @relation("RefundDecider")
+
+  badges UserBadge[]
 
   @@index([status])
   @@index([createdAt])
@@ -899,10 +953,17 @@ model Review {
   response ReviewResponse?
   reports  ReviewReport[]
 
+  status           ReviewStatus @default(VISIBLE)
+  moderationReason String?      @map("moderation_reason")
+  moderatedById    String?      @map("moderated_by_id")
+  moderatedBy      User?        @relation("ReviewModerator", fields: [moderatedById], references: [id])
+  moderatedAt      DateTime?    @map("moderated_at")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([subjectId, createdAt])
+  @@index([status, createdAt])
   @@index([reviewerId])
   @@index([adoptionId])
   @@index([custodyId])
@@ -939,10 +1000,18 @@ model ReviewReport {
   reason  ReviewReportReason
   details String?
 
+  status ReviewReportStatus @default(OPEN)
+
+  resolvedById   String?   @map("resolved_by_id")
+  resolvedBy     User?     @relation("ReviewReportResolver", fields: [resolvedById], references: [id])
+  resolutionNote String?   @map("resolution_note")
+  resolvedAt     DateTime? @map("resolved_at")
+
   createdAt DateTime @default(now()) @map("created_at")
 
   @@unique([reviewId, reporterId])
   @@index([reason])
+  @@index([status, createdAt])
   @@map("review_reports")
 }
 
@@ -1004,9 +1073,10 @@ model Payment {
   txHash      String?   @map("tx_hash")
   paidAt      DateTime? @map("paid_at")
 
-  lines   PaymentLine[]
-  refunds Refund[]
-  receipt Receipt?
+  lines          PaymentLine[]
+  refunds        Refund[]
+  refundRequests RefundRequest[]
+  receipt        Receipt?
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1056,6 +1126,73 @@ model Refund {
 
   @@index([paymentId])
   @@map("refunds")
+}
+
+// A user-initiated refund request awaiting an admin decision. Approving one
+// issues the money through PaymentsService.refund and records the decision
+// here, so the request is the audit trail and `Refund` stays the money movement.
+model RefundRequest {
+  id        String  @id @default(uuid())
+  paymentId String  @map("payment_id")
+  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  requesterId String @map("requester_id")
+  requester   User   @relation("RefundRequester", fields: [requesterId], references: [id])
+
+  reason               String
+  requestedAmountMinor BigInt?               @map("requested_amount_minor")
+  approvedAmountMinor  BigInt?               @map("approved_amount_minor")
+  status               RefundRequestStatus   @default(PENDING)
+
+  decidedById    String?   @map("decided_by_id")
+  decidedBy      User?     @relation("RefundDecider", fields: [decidedById], references: [id])
+  decisionReason String?   @map("decision_reason")
+  decidedAt      DateTime? @map("decided_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([paymentId])
+  @@index([status, createdAt])
+  @@map("refund_requests")
+}
+
+model BadgeDefinition {
+  id          String    @id @default(uuid())
+  code        BadgeCode @unique
+  name        String
+  description String
+  criteria    Json?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  userBadges UserBadge[]
+
+  @@map("badge_definitions")
+}
+
+model UserBadge {
+  id           String          @id @default(uuid())
+  userId       String          @map("user_id")
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  definitionId String          @map("definition_id")
+  definition   BadgeDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  status UserBadgeStatus @default(AWARDED)
+
+  // Event ledger ids proving the award, so a badge stays auditable even as the
+  // ledger grows independently.
+  supportingEventIds String[] @map("supporting_event_ids")
+  reason             String?
+
+  awardedAt DateTime  @default(now()) @map("awarded_at")
+  revokedAt DateTime? @map("revoked_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@unique([userId, definitionId])
+  @@index([userId, status])
+  @@map("user_badges")
 }
 
 model Receipt {

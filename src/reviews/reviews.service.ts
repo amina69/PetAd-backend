@@ -10,6 +10,7 @@ import {
   EventType,
   Prisma,
   ReviewAgreementType,
+  ReviewStatus,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
@@ -239,8 +240,11 @@ export class ReviewsService {
 
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
+    // Hidden and deleted reviews stay in the table for audit but are never
+    // part of the public profile or its rating summary.
     const where: Prisma.ReviewWhereInput = {
       subjectId: userId,
+      status: ReviewStatus.VISIBLE,
       ...(query.rating ? { rating: query.rating } : {}),
     };
     const orderBy: Prisma.ReviewOrderByWithRelationInput =
@@ -278,7 +282,7 @@ export class ReviewsService {
       this.prisma.review.count({ where }),
       this.prisma.review.groupBy({
         by: ['rating'],
-        where: { subjectId: userId },
+        where: { subjectId: userId, status: ReviewStatus.VISIBLE },
         _count: { _all: true },
       }),
     ]);

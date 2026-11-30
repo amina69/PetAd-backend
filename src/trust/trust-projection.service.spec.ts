@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TrustProjectionService } from './trust-projection.service';
 import { TrustEventMapperService } from './trust-event-mapper.service';
 import { TrustScoreService } from './trust-score.service';
+import { BadgeService } from './badges/badge.service';
 
 describe('TrustProjectionService', () => {
   type TransactionClient = {
@@ -23,6 +24,7 @@ describe('TrustProjectionService', () => {
   };
   let mapper: { map: jest.Mock };
   let scores: { recomputeUser: jest.Mock };
+  let badges: { evaluate: jest.Mock };
   let tx: TransactionClient;
 
   const sourceEvent = {
@@ -64,6 +66,7 @@ describe('TrustProjectionService', () => {
       ]),
     };
     scores = { recomputeUser: jest.fn().mockResolvedValue({ score: 55 }) };
+    badges = { evaluate: jest.fn().mockResolvedValue([]) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -71,10 +74,16 @@ describe('TrustProjectionService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: TrustEventMapperService, useValue: mapper },
         { provide: TrustScoreService, useValue: scores },
+        { provide: BadgeService, useValue: badges },
       ],
     }).compile();
 
     service = module.get(TrustProjectionService);
+  });
+
+  it('refreshes badges for a user when a decision affects their trust inputs', async () => {
+    await expect(service.recalculate('subject-1')).resolves.toEqual([]);
+    expect(badges.evaluate).toHaveBeenCalledWith('subject-1');
   });
 
   it('records a source event once and recomputes each affected subject', async () => {

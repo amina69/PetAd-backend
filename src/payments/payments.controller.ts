@@ -21,6 +21,7 @@ import {
 } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CreateQuoteDto } from './dto/create-quote.dto';
+import { CreateRefundRequestDto } from './dto/refund-request.dto';
 import {
   CompletePaymentDto,
   CreatePaymentDto,
@@ -29,6 +30,7 @@ import {
   RefundPaymentDto,
 } from './dto/payment-actions.dto';
 import { PaymentsService } from './payments.service';
+import { RefundsService } from './refunds/refunds.service';
 import { ReceiptsService } from './receipts/receipts.service';
 import {
   PaymentPageView,
@@ -45,6 +47,7 @@ export class PaymentsController {
   constructor(
     private readonly paymentsService: PaymentsService,
     private readonly receiptsService: ReceiptsService,
+    private readonly refundsService: RefundsService,
   ) {}
 
   @Post('quote')
@@ -157,6 +160,29 @@ export class PaymentsController {
     @Body() dto: RefundPaymentDto,
   ): Promise<PaymentView> {
     return this.paymentsService.refund(user, id, dto);
+  }
+
+  @Post(':id/refund-request')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Request a refund for a payment',
+    description:
+      'Only the payer may request a refund, and only while the payment is ' +
+      'refundable (within 30 days of payment, not fully refunded, no open ' +
+      'request). An administrator decides the request.',
+  })
+  @ApiResponse({ status: 201, description: 'Refund request created' })
+  @ApiResponse({
+    status: 409,
+    description: 'Payment not refundable or a refund request is already open',
+  })
+  @ApiResponse({ status: 404, description: 'Payment not found' })
+  createRefundRequest(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id') id: string,
+    @Body() dto: CreateRefundRequestDto,
+  ) {
+    return this.refundsService.createRequest(id, user.userId, dto);
   }
 
   @Get(':id/receipt')

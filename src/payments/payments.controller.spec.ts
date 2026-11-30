@@ -28,6 +28,7 @@ describe('PaymentsController', () => {
     refund: jest.Mock;
   };
   let receipts: { getReceiptLink: jest.Mock };
+  let refunds: { createRequest: jest.Mock };
   let controller: PaymentsController;
 
   beforeEach(() => {
@@ -41,7 +42,27 @@ describe('PaymentsController', () => {
       refund: jest.fn().mockResolvedValue({ id: 'payment-1' }),
     };
     receipts = { getReceiptLink: jest.fn().mockResolvedValue({ url: '/x' }) };
-    controller = new PaymentsController(payments as never, receipts as never);
+    refunds = {
+      createRequest: jest.fn().mockResolvedValue({ id: 'req-1' }),
+    };
+    controller = new PaymentsController(
+      payments as never,
+      receipts as never,
+      refunds as never,
+    );
+  });
+
+  it('delegates refund requests to the requester', async () => {
+    const dto = { reason: 'The adoption was cancelled after payment' };
+
+    await expect(
+      controller.createRefundRequest(user, 'payment-1', dto),
+    ).resolves.toEqual({ id: 'req-1' });
+    expect(refunds.createRequest).toHaveBeenCalledWith(
+      'payment-1',
+      'user-1',
+      dto,
+    );
   });
 
   it('delegates quote creation for the caller', async () => {

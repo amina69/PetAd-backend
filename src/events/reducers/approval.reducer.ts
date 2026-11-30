@@ -50,6 +50,17 @@ export function approvalReducer(
     case EventType.DISPUTE_RESOLVED_IN_FAVOUR:
     case EventType.DISPUTE_RESOLVED_AGAINST:
     case EventType.DOCUMENT_VERIFIED:
+    case EventType.PAYMENT_REFUNDED:
+    case EventType.REFUND_REQUESTED:
+    case EventType.REFUND_APPROVED:
+    case EventType.REFUND_DENIED:
+    case EventType.REVIEW_REPORTED:
+    case EventType.REVIEW_HIDDEN:
+    case EventType.REVIEW_RESTORED:
+    case EventType.REVIEW_DELETED:
+    case EventType.RATING_SUMMARY_UPDATED:
+    case EventType.BADGE_AWARDED:
+    case EventType.BADGE_REVOKED:
     case EventType.REVIEW_CREATED:
       return state;
     default: {
