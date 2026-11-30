@@ -3213,6 +3213,196 @@
         ]
       }
     },
+    "/api/v1/reviews/moderation/queue": {
+      "get": {
+        "operationId": "ReviewModerationController_moderationQueue",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "OPEN",
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "RESOLVED",
+                "DISMISSED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated moderation queue"
+          },
+          "403": {
+            "description": "Forbidden - Admin role required"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Moderation queue of reported reviews (admin only)",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/reviews/{id}/hide": {
+      "patch": {
+        "description": "Hides the review, recomputes the subject’s rating summary and trust inputs, resolves open reports and notifies the author.",
+        "operationId": "ReviewModerationController_hide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Review ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerateReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Review hidden"
+          },
+          "409": {
+            "description": "Review is already hidden"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Hide a review (admin only)",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/reviews/{id}/restore": {
+      "patch": {
+        "operationId": "ReviewModerationController_restore",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Review ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerateReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Review restored"
+          },
+          "409": {
+            "description": "Review is already visible"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Restore a hidden review (admin only)",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/reviews/{id}": {
+      "delete": {
+        "description": "Removes the review from public view but retains the row for audit.",
+        "operationId": "ReviewModerationController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Review ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerateReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Review deleted"
+          },
+          "409": {
+            "description": "Review is already deleted"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Delete a review (admin only)",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
     "/api/v1/payments/quote": {
       "post": {
         "description": "Snapshots the current platform fee rate against an amount expressed in integer minor units. Quotes expire after 15 minutes and can be paid once.",
@@ -3508,6 +3698,52 @@
         ]
       }
     },
+    "/api/v1/payments/{id}/refund-request": {
+      "post": {
+        "description": "Only the payer may request a refund, and only while the payment is refundable (within 30 days of payment, not fully refunded, no open request). An administrator decides the request.",
+        "operationId": "PaymentsController_createRefundRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRefundRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Refund request created"
+          },
+          "404": {
+            "description": "Payment not found"
+          },
+          "409": {
+            "description": "Payment not refundable or a refund request is already open"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Request a refund for a payment",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
     "/api/v1/payments/{id}/receipt": {
       "get": {
         "description": "Generates the receipt on first access (idempotently) and returns a short-lived signed URL to download the private PDF.",
@@ -3581,6 +3817,100 @@
         "summary": "Download a receipt PDF using a signed URL",
         "tags": [
           "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/refund-requests/{id}/approve": {
+      "patch": {
+        "description": "Approves the requested amount, or a smaller `amountMinor` for a partial refund. The refund is then queued through the settlement service (escrow or provider rail).",
+        "operationId": "RefundsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Refund request ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRefundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Refund approved and queued"
+          },
+          "403": {
+            "description": "Forbidden - Admin role required"
+          },
+          "409": {
+            "description": "Request already decided or amount exceeds the balance"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Approve a refund request (admin only)",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/refund-requests/{id}/deny": {
+      "patch": {
+        "description": "Records the decision reason, which is visible to the requester on the payment detail and in their notification.",
+        "operationId": "RefundsController_deny",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Refund request ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DenyRefundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Refund denied with reason"
+          },
+          "403": {
+            "description": "Forbidden - Admin role required"
+          },
+          "409": {
+            "description": "Request already decided"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Deny a refund request (admin only)",
+        "tags": [
+          "Payments"
         ]
       }
     },
@@ -4825,7 +5155,9 @@
               "ADOPTION",
               "CUSTODY",
               "ESCROW",
-              "REVIEW"
+              "REVIEW",
+              "PAYMENT",
+              "BADGE"
             ]
           },
           "eventsProcessed": {
@@ -5111,6 +5443,19 @@
           "reason"
         ]
       },
+      "ModerateReviewDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Moderation reason shared with the review author."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "CreateQuoteDto": {
         "type": "object",
         "properties": {
@@ -5201,6 +5546,53 @@
         },
         "required": [
           "amountMinor"
+        ]
+      },
+      "CreateRefundRequestDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 20,
+            "description": "Why the payment should be refunded (at least 20 characters)."
+          },
+          "amountMinor": {
+            "type": "string",
+            "example": "2500",
+            "description": "Amount in integer minor units, as a decimal string. Defaults to the full remaining refundable amount."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ApproveRefundDto": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "string",
+            "example": "2500",
+            "description": "Amount in integer minor units to refund. Omit to approve the requested amount; a smaller amount is recorded as a partial approval."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Decision reason shown to the requester."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "DenyRefundDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why the request was denied, shown to the requester."
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "EvaluatedFlagsDto": {
