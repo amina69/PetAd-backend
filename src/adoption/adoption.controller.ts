@@ -12,6 +12,7 @@ import {
   BadRequestException,
   UploadedFiles,
   InternalServerErrorException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -29,7 +30,11 @@ import { ApiQuery, ApiResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { FilterAdoptionsDto } from './dto/filter-adoptions.dto';
 import { CurrentUser as GetUser } from '../auth/decorators/current-user.decorator';
 import { RejectAdoptionDto } from './dto/reject-adoption.dto';
-
+import { CheckPolicy } from '../common/policies/check-policy.decorator';
+import { RequireVerifiedEmail } from '../auth/decorators/require-verified-email.decorator';
+import { RequireVerifiedEmailGuard } from '../auth/guards/require-verified-email.guard';
+import { PolicyAction, PolicySubject } from '../common/policies/policy.types';
+import { ApprovalResponseDto } from '../common/dto/api-contracts.dto';
 
 interface AuthRequest extends Request {
   user: { userId: string; email: string; role: string; sub?: string };
@@ -50,6 +55,8 @@ export class AdoptionController {
    * Fires ADOPTION_REQUESTED event on success.
    */
   @Post('requests')
+  @UseGuards(RequireVerifiedEmailGuard)
+  @RequireVerifiedEmail()
   @HttpCode(HttpStatus.CREATED)
   requestAdoption(@Req() req: AuthRequest, @Body() dto: CreateAdoptionDto) {
     return this.adoptionService.requestAdoption(
@@ -67,11 +74,15 @@ export class AdoptionController {
   @UseGuards(RolesGuard)
   @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'Approve a pending adoption request (Admin only)' })
-  @ApiResponse({ status: 200, description: 'Adoption approved successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Adoption approved successfully',
+    type: ApprovalResponseDto,
+  })
   @ApiResponse({ status: 403, description: 'Forbidden - Admin role required' })
   @ApiResponse({ status: 404, description: 'Adoption not found' })
   @ApiResponse({ status: 422, description: 'Invalid status transition' })
-  approveAdoption(@Req() req: AuthRequest, @Param('id') id: string) {
+  approveAdoption(@Req() req: AuthRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.adoptionService.approveAdoption(
       id,
       (req.user.userId || req.user.sub) as string,
@@ -87,13 +98,17 @@ export class AdoptionController {
   @UseGuards(RolesGuard)
   @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'Reject a pending adoption request (Admin only)' })
-  @ApiResponse({ status: 200, description: 'Adoption rejected successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Adoption rejected successfully',
+    type: ApprovalResponseDto,
+  })
   @ApiResponse({ status: 403, description: 'Forbidden - Admin role required' })
   @ApiResponse({ status: 404, description: 'Adoption not found' })
   @ApiResponse({ status: 422, description: 'Invalid status transition' })
   rejectAdoption(
     @Req() req: AuthRequest,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RejectAdoptionDto,
   ) {
     return this.adoptionService.rejectAdoption(
@@ -111,13 +126,14 @@ export class AdoptionController {
   @Patch(':id/complete')
   @UseGuards(RolesGuard)
   @Roles(Role.ADMIN)
-  completeAdoption(@Req() req: AuthRequest, @Param('id') id: string) {
+  completeAdoption(@Req() req: AuthRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.adoptionService.updateAdoptionStatus(id, req.user.userId, {
       status: 'COMPLETED',
     });
   }
 
   @Post(':id/documents')
+  @CheckPolicy(PolicyAction.UPLOAD, PolicySubject.ADOPTION)
   @UseInterceptors(
     FilesInterceptor('files', 5, {
       limits: {
@@ -141,7 +157,7 @@ export class AdoptionController {
     }),
   )
   async uploadDocuments(
-    @Param('id') adoptionId: string,
+    @Param('id', ParseUUIDPipe) adoptionId: string,
     @UploadedFiles() files: Express.Multer.File[],
     @Req() req: AuthRequest,
   ) {
@@ -154,18 +170,43 @@ export class AdoptionController {
   }
 
   /**
+   * GET /adoption/:id
+   * Returns a single adoption to its adopter, its owner or an admin.
+   * Any other caller receives 404 so the resource is not disclosed.
+   */
+  @Get(':id')
+  @CheckPolicy(PolicyAction.READ, PolicySubject.ADOPTION)
+  @ApiOperation({ summary: 'Get one adoption (participant or admin only)' })
+  @ApiResponse({ status: 200, description: 'Adoption found' })
+  @ApiResponse({ status: 404, description: 'Adoption not found' })
+  getAdoption(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adoptionService.findOne(id);
+  }
+
+  /**
    * GET /adoption
    * Retrieves all adoptions matching the query parameters and the user's role constraints.
    */
   @Get()
-  @ApiOperation({ summary: 'Get all adoptions for the current user based on role' })
-  @ApiQuery({ name: 'status', required: false, enum: ['REQUESTED', 'PENDING', 'APPROVED', 'ESCROW_FUNDED', 'COMPLETED', 'REJECTED', 'CANCELLED'] })
+  @ApiOperation({
+    summary: 'Get all adoptions for the current user based on role',
+  })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: [
+      'REQUESTED',
+      'PENDING',
+      'APPROVED',
+      'ESCROW_FUNDED',
+      'COMPLETED',
+      'REJECTED',
+      'CANCELLED',
+    ],
+  })
   @ApiQuery({ name: 'petId', required: false, type: String })
   @ApiResponse({ status: 200, description: 'List of adoptions' })
-  async findAll(
-    @GetUser() user: any,
-    @Query() query: FilterAdoptionsDto,
-  ) {
+  async findAll(@GetUser() user: any, @Query() query: FilterAdoptionsDto) {
     // If the CurrentUser decorator isn't wired properly, fallback to req.user would be needed,
     // but assuming @GetUser() returns the JwtPayload directly.
     return this.adoptionService.findAll(user, query);

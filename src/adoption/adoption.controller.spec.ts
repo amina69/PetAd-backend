@@ -5,6 +5,8 @@ import { DocumentsService } from '../documents/documents.service';
 import { EventsService } from '../events/events.service';
 import { EventEntityType, EventType } from '@prisma/client';
 import { Request } from 'express';
+import { PrismaService } from '../prisma/prisma.service';
+import { REQUIRE_VERIFIED_EMAIL_KEY } from '../auth/decorators/require-verified-email.decorator';
 
 describe('AdoptionController', () => {
   let controller: AdoptionController;
@@ -43,10 +45,26 @@ describe('AdoptionController', () => {
           provide: EventsService,
           useValue: mockEventsService,
         },
+        // Required by PoliciesGuard, which protects the adoption endpoints.
+        {
+          provide: PrismaService,
+          useValue: {
+            adoption: { findFirstOrThrow: jest.fn() },
+          },
+        },
       ],
     }).compile();
 
     controller = module.get<AdoptionController>(AdoptionController);
+  });
+
+  it('requires a verified email to create an adoption request', () => {
+    expect(
+      Reflect.getMetadata(
+        REQUIRE_VERIFIED_EMAIL_KEY,
+        controller.requestAdoption,
+      ),
+    ).toBe(true);
   });
 
   it('should be defined', () => {
@@ -56,8 +74,8 @@ describe('AdoptionController', () => {
   describe('approveAdoption', () => {
     it('should approve an adoption and return the updated adoption', async () => {
       const req = { user: { userId: 'admin-123' } } as unknown as Request;
-      const mockAdoption = { 
-        id: 'adoption-1', 
+      const mockAdoption = {
+        id: 'adoption-1',
         status: 'APPROVED',
         pet: { id: 'pet-1', name: 'Buddy' },
         adopter: { id: 'user-1', email: 'user@test.com' },
@@ -102,15 +120,19 @@ describe('AdoptionController', () => {
     it('should reject an adoption with reason', async () => {
       const req = { user: { userId: 'admin-123' } } as unknown as Request;
       const dto = { reason: 'Incomplete documentation' };
-      const mockAdoption = { 
-        id: 'adoption-1', 
+      const mockAdoption = {
+        id: 'adoption-1',
         status: 'REJECTED',
         notes: '[REJECTED] Incomplete documentation',
         pet: { id: 'pet-1', name: 'Buddy' },
       };
       mockAdoptionService.rejectAdoption.mockResolvedValue(mockAdoption);
 
-      const result = await controller.rejectAdoption(req as any, 'adoption-1', dto);
+      const result = await controller.rejectAdoption(
+        req as any,
+        'adoption-1',
+        dto,
+      );
 
       expect(result).toEqual(mockAdoption);
       expect(mockAdoptionService.rejectAdoption).toHaveBeenCalledWith(
@@ -126,7 +148,11 @@ describe('AdoptionController', () => {
       const mockAdoption = { id: 'adoption-1', status: 'REJECTED' };
       mockAdoptionService.rejectAdoption.mockResolvedValue(mockAdoption);
 
-      const result = await controller.rejectAdoption(req as any, 'adoption-1', dto);
+      const result = await controller.rejectAdoption(
+        req as any,
+        'adoption-1',
+        dto,
+      );
 
       expect(result).toEqual(mockAdoption);
       expect(mockAdoptionService.rejectAdoption).toHaveBeenCalledWith(
@@ -190,4 +216,3 @@ describe('AdoptionController', () => {
     ).rejects.toThrow('Failed to record adoption approval event');
   });
 });
-

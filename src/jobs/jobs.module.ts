@@ -1,24 +1,11 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { EmailModule } from '../email/email.module';
-import { LoggingModule } from '../logging/logging.module';
-import { NotificationProcessor } from './processors/notification.processor';
-import { NotificationWorker } from './workers/notification.worker';
-import { NotificationQueueService } from './services/notification-queue.service';
+import { QueueInfrastructureModule } from './queues/queue-infrastructure.module';
+import { QueueGroupsModule } from './queues/queue-groups.module';
 
 @Global()
 @Module({
-  imports: [
-    ConfigModule, // Provides ConfigService to our queue/worker services
-    EmailModule,
-    LoggingModule,
-  ],
-  providers: [
-    NotificationProcessor,
-    NotificationQueueService,
-    NotificationWorker,
-  ],
-  exports: [NotificationQueueService],
+  imports: [ConfigModule, QueueInfrastructureModule, QueueGroupsModule],
+  exports: [QueueInfrastructureModule, QueueGroupsModule],
 })
 export class JobsModule {}
-

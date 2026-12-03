@@ -1,10 +1,13 @@
 import { Module } from '@nestjs/common';
+import { DocumentsController } from './documents.controller';
 import { DocumentsService } from './documents.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { CloudinaryModule } from '../cloudinary/cloudinary.module';
+import { EventsModule } from '../events/events.module';
 
 @Module({
-  imports: [PrismaModule, CloudinaryModule],
+  imports: [PrismaModule, CloudinaryModule, EventsModule],
+  controllers: [DocumentsController],
   providers: [DocumentsService],
   exports: [DocumentsService],
 })

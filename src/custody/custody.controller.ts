@@ -6,7 +6,10 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
 } from '@nestjs/common';
+import { CheckPolicy } from '../common/policies/check-policy.decorator';
+import { PolicyAction, PolicySubject } from '../common/policies/policy.types';
 import {
   ApiTags,
   ApiOperation,
@@ -14,12 +17,14 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RequireVerifiedEmailGuard } from '../auth/guards/require-verified-email.guard';
+import { RequireVerifiedEmail } from '../auth/decorators/require-verified-email.decorator';
 import {
   CurrentUser,
   type CurrentUserPayload,
 } from '../auth/decorators/current-user.decorator';
 import { CustodyService } from './custody.service';
-import type { CreateCustodyDto } from './dto/create-custody.dto';
+import { CreateCustodyDto } from './dto/create-custody.dto';
 import { CustodyResponseDto } from './dto/custody-response.dto';
 
 @ApiTags('custody')
@@ -28,7 +33,8 @@ export class CustodyController {
   constructor(private readonly custodyService: CustodyService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RequireVerifiedEmailGuard)
+  @RequireVerifiedEmail()
   @HttpCode(HttpStatus.CREATED)
   @ApiBearerAuth()
   @ApiOperation({
@@ -83,6 +89,7 @@ export class CustodyController {
 
   @Post(':id/return')
   @UseGuards(JwtAuthGuard)
+  @CheckPolicy(PolicyAction.RETURN, PolicySubject.CUSTODY)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({
@@ -101,14 +108,18 @@ export class CustodyController {
   })
   @ApiResponse({
     status: 404,
-    description: 'Not Found - Custody does not exist',
+    description:
+      'Not Found - Custody does not exist, or you are not its holder',
   })
-  async returnCustody(@Param('id') custodyId: string): Promise<CustodyResponseDto> {
+  async returnCustody(
+    @Param('id', ParseUUIDPipe) custodyId: string,
+  ): Promise<CustodyResponseDto> {
     return this.custodyService.returnCustody(custodyId);
   }
 
   @Post(':id/violation')
   @UseGuards(JwtAuthGuard)
+  @CheckPolicy(PolicyAction.REPORT_VIOLATION, PolicySubject.CUSTODY)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({
@@ -127,9 +138,12 @@ export class CustodyController {
   })
   @ApiResponse({
     status: 404,
-    description: 'Not Found - Custody does not exist',
+    description:
+      'Not Found - Custody does not exist, or you are neither its holder nor the pet owner',
   })
-  async violationCustody(@Param('id') custodyId: string): Promise<CustodyResponseDto> {
+  async violationCustody(
+    @Param('id', ParseUUIDPipe) custodyId: string,
+  ): Promise<CustodyResponseDto> {
     return this.custodyService.violationCustody(custodyId);
   }
 }

@@ -4,28 +4,85 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { AppLogger } from './common/logger/logger.service';
 import { ValidationPipe } from '@nestjs/common';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
-import express from 'express';
+import express, {
+  type NextFunction,
+  type Request,
+  type Response,
+} from 'express';
 import { config as dotenvConfig } from 'dotenv';
-import { ErrorResponseDto } from './common/dto/error-response.dto';
-import { ErrorDetailDto } from './common/dto/error-response.dto';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { validateEnv } from './config/env.validation';
+import {
+  API_PREFIX,
+  createOpenApiDocument,
+  SWAGGER_PATH,
+} from './common/openapi';
+import { MetricsService } from './metrics/metrics.service';
+import { httpMetricsMiddleware } from './metrics/metrics.middleware';
+import { metricsBasicAuth } from './metrics/metrics.auth';
+import { MetricsCollector } from './metrics/metrics.collector';
 
 // Load .env, then fail fast if the environment is invalid. Secret values
 // are validated but never surfaced in error messages (see env.validation).
 dotenvConfig();
 validateEnv();
 
-// API versioning decision: literal prefixing via setGlobalPrefix('api/v1').
-// See docs/API_VERSIONING.md for the rationale.
-const API_PREFIX = 'api/v1';
-
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // `rawBody` is required for HMAC verification of inbound webhooks. Nest
+  // attaches the unmodified bytes before JSON parsing so signatures can be
+  // checked against exactly what the provider signed.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    const request = req as Request & { cookies: Record<string, string> };
+    const cookieHeader = request.headers.cookie;
+    const cookies: Record<string, string> = {};
+    if (cookieHeader) {
+      cookieHeader.split(';').forEach((cookie: string) => {
+        const separatorIndex = cookie.indexOf('=');
+        if (separatorIndex > 0) {
+          try {
+            cookies[cookie.slice(0, separatorIndex).trim()] =
+              decodeURIComponent(cookie.slice(separatorIndex + 1).trim());
+          } catch {
+            cookies[cookie.slice(0, separatorIndex).trim()] = '';
+          }
+        }
+      });
+      request.cookies = cookies;
+    } else {
+      request.cookies = {};
+    }
+    (req as Request & { cookies: Record<string, string> }).cookies = cookies;
+    next();
+  });
+  // TODO(#215): Add server-side TOTP enrollment, challenge, and recovery flows.
+  // TODO(#204): Coordinate graceful shutdown of Prisma, Redis, and job workers.
 
   const configService = app.get(ConfigService);
+  const metrics = app.get(MetricsService);
+  const collector = app.get(MetricsCollector);
+  // Authenticate before any HTTP route can serve /metrics, regardless of prefix.
+  app.use(
+    '/metrics',
+    metricsBasicAuth(
+      configService.get<string>('metrics.username'),
+      configService.get<string>('metrics.password'),
+    ),
+  );
+  app.getHttpAdapter().get('/metrics', async (_req, res: Response) => {
+    try {
+      await collector.collect();
+      const body = await metrics.registry.metrics();
+      res.setHeader('Content-Type', metrics.registry.contentType);
+      res.end(body);
+    } catch {
+      res.statusCode = 503;
+      res.end('Metrics temporarily unavailable');
+    }
+  });
+  app.use(httpMetricsMiddleware(metrics));
 
   // All configuration is read through ConfigService (typed via configuration.ts).
   const port = configService.get<number>('port', 3000);
@@ -82,8 +139,8 @@ async function bootstrap() {
 
   // 5. Environment-driven proxy trust.
   if (trustProxy) {
-    app.use((req, res, next) => {
-      req['trust proxy'] = 1;
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+      (req as unknown as Record<string, unknown>)['trust proxy'] = 1;
       next();
     });
   }
@@ -104,29 +161,11 @@ async function bootstrap() {
   app.useLogger(new AppLogger());
 
   // 9. Global API prefix. `/health` is excluded so it stays at root level.
-  app.setGlobalPrefix(API_PREFIX, { exclude: ['health'] });
+  app.setGlobalPrefix(API_PREFIX, { exclude: ['health', 'metrics'] });
 
   // 10. Swagger at root-level /api, intentionally not under the API prefix.
-  const documentConfig = new DocumentBuilder()
-    .setTitle('Pet Adoption API')
-    .setDescription('API documentation for the Pet Adoption platform')
-    .setVersion('1.0')
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        in: 'header',
-      },
-      'JWT-auth',
-    )
-    .build();
-
-  const document = SwaggerModule.createDocument(app, documentConfig, {
-    extraModels: [ErrorResponseDto, ErrorDetailDto],
-  });
-
-  SwaggerModule.setup('api', app, document, { useGlobalPrefix: false });
+  const document = createOpenApiDocument(app);
+  SwaggerModule.setup(SWAGGER_PATH, app, document, { useGlobalPrefix: false });
 
   await app.listen(port, '0.0.0.0');
 
@@ -137,4 +176,4 @@ async function bootstrap() {
   console.log(`Swagger UI: http://localhost:${port}/api`);
 }
 
-bootstrap();
+void bootstrap();
