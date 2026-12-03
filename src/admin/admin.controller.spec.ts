@@ -3,13 +3,10 @@ import { BadRequestException } from '@nestjs/common';
 import { AdminController } from './admin.controller';
 import { EventReplayService } from './services/event-replay.service';
 import { SchedulerService } from '../scheduler/scheduler.service';
-import { SchedulerService } from '../scheduler/scheduler.service';
-import { SchedulerService } from '../scheduler/scheduler.service';
 
 describe('AdminController', () => {
   let controller: AdminController;
   let eventReplayService: { replayAggregate: jest.Mock };
-  let schedulerService: { status: jest.Mock };
   let schedulerService: { status: jest.Mock };
 
   const adminUser = { userId: 'admin-1', email: 'a@b.c', role: 'ADMIN' };
@@ -17,14 +14,11 @@ describe('AdminController', () => {
   beforeEach(async () => {
     eventReplayService = { replayAggregate: jest.fn() };
     schedulerService = { status: jest.fn() };
-    schedulerService = { status: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AdminController],
       providers: [
         { provide: EventReplayService, useValue: eventReplayService },
-        { provide: SchedulerService, useValue: { status: jest.fn() } },
-        { provide: SchedulerService, useValue: schedulerService },
         { provide: SchedulerService, useValue: schedulerService },
       ],
     }).compile();
