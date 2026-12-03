@@ -26,6 +26,9 @@ async function main(): Promise<void> {
   await app.close();
 
   process.stdout.write(`Wrote OpenAPI document to ${outputPath}\n`);
+  // The export is a one-shot CLI. Exit after closing Nest to avoid late
+  // BullMQ/ioredis shutdown events from background application workers.
+  process.exit(0);
 }
 
 void main().catch((error: unknown) => {
