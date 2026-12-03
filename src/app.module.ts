@@ -20,6 +20,7 @@ import { TtlCacheModule } from './common/cache/ttl-cache.module';
 
 import { LoggingInterceptor } from './logging/logging.interceptor';
 import { JobsModule } from './jobs/jobs.module';
+import { SchedulerModule } from './scheduler/scheduler.module';
 import { AdminModule } from './admin/admin.module';
 import { AdminBulkModule } from './admin/bulk/bulk.module';
 import { EventLedgerModule } from './event-ledger/event-ledger.module';
@@ -67,6 +68,7 @@ import { MetricsModule } from './metrics/metrics.module';
     LoggingModule,
     TtlCacheModule,
     JobsModule,
+    SchedulerModule,
     AdminModule,
     AdminBulkModule,
     EventLedgerModule,
