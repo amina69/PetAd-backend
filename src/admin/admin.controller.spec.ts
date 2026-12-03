@@ -2,20 +2,24 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
 import { AdminController } from './admin.controller';
 import { EventReplayService } from './services/event-replay.service';
+import { SchedulerService } from '../scheduler/scheduler.service';
 
 describe('AdminController', () => {
   let controller: AdminController;
   let eventReplayService: { replayAggregate: jest.Mock };
+  let schedulerService: { status: jest.Mock };
 
   const adminUser = { userId: 'admin-1', email: 'a@b.c', role: 'ADMIN' };
 
   beforeEach(async () => {
     eventReplayService = { replayAggregate: jest.fn() };
+    schedulerService = { status: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AdminController],
       providers: [
         { provide: EventReplayService, useValue: eventReplayService },
+        { provide: SchedulerService, useValue: schedulerService },
       ],
     }).compile();
 
@@ -24,6 +28,14 @@ describe('AdminController', () => {
 
   it('is defined', () => {
     expect(controller).toBeDefined();
+  });
+
+  it('returns scheduler status from the injected service', async () => {
+    const jobs = [{ name: 'pet-status-lifecycle', lastRunAt: null }];
+    schedulerService.status.mockResolvedValue(jobs);
+
+    await expect(controller.schedulerStatus()).resolves.toEqual(jobs);
+    expect(schedulerService.status).toHaveBeenCalledTimes(1);
   });
 
   describe('POST /admin/replay/:aggregateId', () => {
