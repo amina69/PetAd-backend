@@ -4,6 +4,7 @@ import { AdminController } from './admin.controller';
 import { EventReplayService } from './services/event-replay.service';
 import { SchedulerService } from '../scheduler/scheduler.service';
 import { SchedulerService } from '../scheduler/scheduler.service';
+import { SchedulerService } from '../scheduler/scheduler.service';
 
 describe('AdminController', () => {
   let controller: AdminController;
@@ -22,6 +23,7 @@ describe('AdminController', () => {
       controllers: [AdminController],
       providers: [
         { provide: EventReplayService, useValue: eventReplayService },
+        { provide: SchedulerService, useValue: { status: jest.fn() } },
         { provide: SchedulerService, useValue: schedulerService },
         { provide: SchedulerService, useValue: schedulerService },
       ],
