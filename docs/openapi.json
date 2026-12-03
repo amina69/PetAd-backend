@@ -2350,6 +2350,26 @@
         ]
       }
     },
+    "/api/v1/admin/scheduler": {
+      "get": {
+        "operationId": "AdminController_schedulerStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List scheduled jobs and their last execution (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/replay/{aggregateId}": {
       "post": {
         "description": "Reconstructs the aggregate state from its event log and compares it against the current DB state. By default runs as a dry run (no DB writes). Pass `dryRun: false` together with `confirm: true` to apply the reconstructed state. Every invocation is audit-logged.",
