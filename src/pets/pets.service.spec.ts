@@ -300,7 +300,10 @@ describe('PetsService', () => {
       );
       mockAvailabilityService.resolve.mockResolvedValue('AVAILABLE');
 
-      const result = await service.findAll({ near, radius: 5 });
+      const result = (await service.findAll({ near, radius: 5 })) as {
+        data: Array<{ id: string; distanceKm?: number; isAvailable: boolean }>;
+        meta: { total: number };
+      };
 
       expect(mockPetsRepository.findIdsWithinRadius).toHaveBeenCalledWith(
         52.52,
@@ -308,7 +311,7 @@ describe('PetsService', () => {
         5,
       );
       expect(result.data[0].id).toBe('pet-near');
-      expect(result.data[0].distanceKm).toBe(1.23);
+      expect((result.data[0] as { distanceKm?: number }).distanceKm).toBe(1.23);
       expect(result.data[0].isAvailable).toBe(true);
       expect(result.meta.total).toBe(1);
     });

@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEntityType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventLedgerRepository } from './event-ledger.repository';
 import { EventBusService } from '../events/event-bus.service';
+import { DailyAggregatesProjectionService } from '../analytics/projections/daily-aggregates.projection';
 
 export interface AppendEventParams {
   aggregateType: EventEntityType | string;
@@ -41,6 +42,8 @@ export class EventLedgerService {
     private readonly prisma: PrismaService,
     private readonly repository: EventLedgerRepository,
     private readonly eventBus: EventBusService,
+    @Optional()
+    private readonly projections?: DailyAggregatesProjectionService,
   ) {}
 
   /**
@@ -53,15 +56,13 @@ export class EventLedgerService {
    * After successful write, an anchoring job is queued.
    */
   async appendEvent(params: AppendEventParams) {
-    return this.prisma.$transaction(async (tx) => {
-      // Advisory lock prevents concurrent writes for the same aggregate
+    const event = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`
         SELECT pg_advisory_xact_lock(hashtext(${params.aggregateId}))
       `;
 
       const eventLog = tx.eventLog as any;
 
-      // Fetch the current max sequence number for this aggregate
       const latestEvent = await eventLog.findFirst({
         where: { entityId: params.aggregateId },
         orderBy: { sequenceNumber: 'desc' },
@@ -70,8 +71,7 @@ export class EventLedgerService {
 
       const sequenceNumber = (latestEvent?.sequenceNumber ?? 0) + 1;
 
-      // Create the event with the allocated sequence number
-      const event = await eventLog.create({
+      const created = await eventLog.create({
         data: {
           entityType: params.aggregateType,
           entityId: params.aggregateId,
@@ -86,34 +86,46 @@ export class EventLedgerService {
         `Event appended: ${params.eventType} on ${params.aggregateType} [${params.aggregateId}] seq=${sequenceNumber}`,
       );
 
-      // Queue anchoring job (best-effort, non-blocking)
-      try {
-        await this.queueAnchoringJob(event);
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        this.logger.warn(
-          `Failed to queue anchoring job for event ${event.id}: ${reason}`,
-        );
-      }
-
-      // Publish through outbox to internal consumers (notifications, projections, anchoring, trust)
-      try {
-        await this.eventBus.publish({
-          eventId: event.id,
-          aggregateId: params.aggregateId,
-          globalPosition: sequenceNumber,
-          eventType: params.eventType,
-          payload: params.payload,
-        });
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        this.logger.warn(
-          `Failed to publish event ${event.id} to event bus: ${reason}`,
-        );
-      }
-
-      return event;
+      return created;
     });
+
+    try {
+      await this.queueAnchoringJob(event);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Failed to queue anchoring job for event ${event.id}: ${reason}`,
+      );
+    }
+
+    if (this.projections) {
+      try {
+        await this.projections.refreshSince(event.createdAt);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        this.logger.warn(
+          `Daily aggregate refresh failed for event ${event.id}: ${reason}`,
+        );
+      }
+    }
+
+    // Publish through outbox to internal consumers (notifications, projections, anchoring, trust)
+    try {
+      await this.eventBus.publish({
+        eventId: event.id,
+        aggregateId: params.aggregateId,
+        globalPosition: event.sequenceNumber,
+        eventType: params.eventType,
+        payload: params.payload,
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Failed to publish event ${event.id} to event bus: ${reason}`,
+      );
+    }
+
+    return event;
   }
 
   /**

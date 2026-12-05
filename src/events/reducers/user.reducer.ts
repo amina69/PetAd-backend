@@ -39,6 +39,10 @@ export function userReducer(
     case EventType.ADOPTION_REJECTED:
     case EventType.ADOPTION_COMPLETED:
     case EventType.ADOPTION_CANCELLED:
+    case EventType.ADOPTION_ESCROW_CREATED:
+    case EventType.ADOPTION_ESCROW_FUNDED:
+    case EventType.DISPUTE_OPENED:
+    case EventType.DISPUTE_RESOLVED:
     case EventType.PET_REGISTERED:
     case EventType.PET_LISTED:
     case EventType.PET_ADOPTED:
@@ -58,6 +62,11 @@ export function userReducer(
     case EventType.CUSTODY_CANCELLED:
     case EventType.USER_SUSPENDED:
     case EventType.USER_REINSTATED:
+    case EventType.DISPUTE_OPENED:
+    case EventType.DISPUTE_RESOLVED_IN_FAVOUR:
+    case EventType.DISPUTE_RESOLVED_AGAINST:
+    case EventType.DOCUMENT_VERIFIED:
+    case EventType.REVIEW_CREATED:
       return state;
     default: {
       const _exhaustiveCheck: never = event.eventType;
