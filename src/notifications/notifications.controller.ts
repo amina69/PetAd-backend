@@ -24,6 +24,6 @@ export class NotificationsController {
   @ApiResponse({ status: 200, description: 'Preferences updated successfully' })
   @ApiResponse({ status: 422, description: 'Cannot disable security notification type' })
   async updatePreference(@Req() req: any, @Body() dto: UpdateNotificationPreferenceDto) {
-    return this.notificationsService.updatePreference(req.user.id, dto.type, dto);
+    return this.notificationsService.updatePreference(req.user.id, (dto as any).type, dto);
   }
 }
