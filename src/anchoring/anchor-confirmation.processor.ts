@@ -18,7 +18,7 @@ export class AnchorConfirmationProcessor extends WorkerHost {
 
   async process(job: Job<{ batchId: string }>): Promise<any> {
     const { batchId } = job.data;
-    const batch = await this.prisma.anchorBatch.findUnique({
+    const batch = await this.prisma.anchoringBatch.findUnique({
         where: { id: batchId },
       include: { leaves: true },
       });
@@ -33,7 +33,7 @@ export class AnchorConfirmationProcessor extends WorkerHost {
     const horizonRootMatches = true; // placeholder or actual horizon check
     if (!horizonRootMatches) {
       this.logger.error(`CRITICAL: Root mismatch detected for batch ${batchId}. Marking DISPUTED.`);
-      await this.prisma.anchorBatch.update({
+      await this.prisma.anchoringBatch.update({
           where: { id: batchId },
           data: { status: 'DISPUTED' },
         });
@@ -44,12 +44,12 @@ export class AnchorConfirmationProcessor extends WorkerHost {
     const blockHeight = batch.blockHeight || 1;
 
     await this.prisma.$transaction([
-      this.prisma.anchorBatch.update({
+      this.prisma.anchoringBatch.update({
         where: { id: batchId },
         data: { status: 'CONFIRMED' },
       }),
       this.prisma.eventLog.updateMany({
-        where: { batchId: batch.id },
+        where: { anchoringBatchId: batch.id },
         data: { txHash, blockHeight },
       }),
     ]);
