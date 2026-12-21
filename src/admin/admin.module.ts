@@ -14,7 +14,6 @@ import { LoggingModule } from '../logging/logging.module';
   imports: [PrismaModule, LoggingModule],
   controllers: [AdminController, AuditLogController, AdminStatsController, AdminApprovalsController],
   providers: [EventReplayService, AuditLogService, AdminStatsService, AdminApprovalsService],
-  providers: [EventReplayService, AuditLogService, AdminStatsService],
-  exports: [EventReplayService, AuditLogService, AdminStatsService],
+  exports: [EventReplayService, AuditLogService, AdminStatsService, AdminApprovalsService],
 })
 export class AdminModule {}
