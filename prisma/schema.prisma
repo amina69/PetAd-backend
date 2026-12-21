@@ -1091,5 +1091,6 @@ model Receipt {
   issuedAt  DateTime @default(now()) @map("issued_at")
   createdAt DateTime @default(now()) @map("created_at")
 
+  @@index([paymentId])
   @@map("receipts")
 }
