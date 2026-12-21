@@ -45,6 +45,7 @@ describe('AnchorConfirmationProcessor', () => {
     expect(mockPrisma.eventLog.updateMany).toHaveBeenCalled();
     expect(mockEventsService.logEvent).toHaveBeenCalledWith(
       expect.objectContaining({
+        aggregateId: 'batch-1',
         eventType: 'EVENTS_ANCHORED',
         txHash: 'tx-abc',
         blockHeight: 100,
