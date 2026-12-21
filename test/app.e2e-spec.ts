@@ -17,9 +17,9 @@ describe('AppController (e2e)', () => {
   });
 
   afterAll(async () => {
-    // Closing the app releases the Redis/Prisma handles opened by AppModule,
-    // otherwise Jest never exits.
+    if (app) {
     await app.close();
+    }
   });
 
   it('/ (GET)', () => {
