@@ -22,7 +22,7 @@ export class DisputesController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Open a new dispute on an escrow/entity' })
   @ApiResponse({ status: 201, description: 'Dispute successfully opened and escrow set to DISPUTED' })
-  @ApiResponse({ status: 404, description: 'Non-party gets 404 Entity not found' })
+  @ApiResponse({ status: 404, description: 'Entity not found or non-party access' })
   @ApiResponse({ status: 409, description: 'DISPUTE_ALREADY_OPEN' })
   async createDispute(@Req() req: AuthRequest, @Body() dto: CreateDisputeDto) {
     const filerId = (req.user.userId || req.user.sub) as string;
