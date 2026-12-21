@@ -17,7 +17,7 @@ import { NotificationPreferencesModule } from '../../notifications/notification-
     LoggingModule,
     QueueInfrastructureModule,
     NotificationPreferencesModule,
-  ],
+  ],ClientModule,
   providers: [
     NotificationProcessor,
     NotificationQueueService,
