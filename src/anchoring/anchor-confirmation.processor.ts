@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { EventType } from '@prisma/client';
 import { EventsService } from '../events/events.service';
 
 @Injectable()
@@ -53,7 +54,7 @@ export class AnchorConfirmationProcessor {
       });
 
       await this.eventsService.logEvent({
-        eventType: 'EVENTS_ANCHORED',
+        eventType: EventType.EVENTS_ANCHORED as any,
         aggregateId: batchId,
         txHash,
         blockHeight,
