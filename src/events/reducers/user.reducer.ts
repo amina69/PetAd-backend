@@ -68,9 +68,8 @@ export function userReducer(
     case EventType.DOCUMENT_VERIFIED:
     case EventType.REVIEW_CREATED:
       return state;
-    default: {
+    default:
       const _exhaustiveCheck: never = event.eventType;
-      return state;
-    }
+        break;
   }
 }
