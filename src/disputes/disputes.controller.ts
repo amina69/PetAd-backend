@@ -1,4 +1,5 @@
 import { Controller, Post, Body, Req, UseGuards, HttpException, HttpStatus, UsePipes, ValidationPipe } from '@nestjs/common';
+import { ApiProperty } from '@nestjs/swagger';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CreateDisputeDto } from './dto/create-dispute.dto';
 import { Request } from 'express';

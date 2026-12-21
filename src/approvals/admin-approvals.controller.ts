@@ -1,10 +1,15 @@
 import { Controller, Get, Query, Req, HttpException, HttpStatus } from '@nestjs/common';
+import { ApiQuery } from '@nestjs/swagger';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 
 @ApiTags('admin')
 @Controller('admin/approvals')
 export class AdminApprovalsController {
   @Get()
+  @ApiQuery({ name: 'type', required: false })
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'olderThanDays', required: false })
+  @ApiQuery({ name: 'assignee', required: false })
   @ApiOperation({ summary: 'Get admin approvals queue' })
   async findAll(
     @Query('type') type?: string,
