@@ -1,15 +1,4 @@
 import { Injectable } from '@nestjs/common';
-
-
-export enum DisputeEventType {
-  DISPUTE_OPENED = 'DISPUTE_OPENED',
-  DISPUTE_COMMENT_ADDED = 'DISPUTE_COMMENT_ADDED',
-  DISPUTE_EVIDENCE_ADDED = 'DISPUTE_EVIDENCE_ADDED',
-  DISPUTE_ASSIGNED = 'DISPUTE_ASSIGNED',
-  DISPUTE_RESOLVED = 'DISPUTE_RESOLVED',
-  DISPUTE_WITHDRAWN = 'DISPUTE_WITHDRAWN',
-}
-
 @Injectable()
 export class DisputeEventReducer {
   reduce(state: any, event: { type: DisputeEventType; payload: any }) {
@@ -41,6 +30,7 @@ export class DisputeEventReducer {
     return events.reduce((acc, event) => this.reduce(acc, event), {});
   }
 }
+
 @Injectable()
 export class DisputeEventsService {
   public replayDisputeEvents(events: any[]): any {
@@ -57,5 +47,42 @@ export class DisputeEventsService {
 
   public notifyCounterparty(comment: any): void {
     // Notifies counterparty of public comment
+  }
+}
+
+export enum DisputeEventType {
+  DISPUTE_OPENED = 'DISPUTE_OPENED',
+  DISPUTE_COMMENT_ADDED = 'DISPUTE_COMMENT_ADDED',
+  DISPUTE_EVIDENCE_ADDED = 'DISPUTE_EVIDENCE_ADDED',
+  DISPUTE_ASSIGNED = 'DISPUTE_ASSIGNED',
+  DISPUTE_RESOLVED = 'DISPUTE_RESOLVED',
+  DISPUTE_WITHDRAWN = 'DISPUTE_WITHDRAWN',
+}
+
+export interface DisputeEvent {
+  id: string;
+  type: DisputeEventType;
+  disputeId: string;
+  actorId: string;
+  payload: any;
+  createdAt: Date;
+}
+
+export class DisputeReducer {
+  static reduce(events: DisputeEvent[]) {
+    return events.reduce((state, event) => {
+      switch (event.type) {
+        case DisputeEventType.DISPUTE_OPENED:
+          return { ...state, id: event.disputeId, status: 'OPEN', ...event.payload };
+        case DisputeEventType.DISPUTE_ASSIGNED:
+          return { ...state, assigneeId: event.payload.assigneeId };
+        case DisputeEventType.DISPUTE_RESOLVED:
+          return { ...state, status: 'RESOLVED', resolution: event.payload.resolution };
+        case DisputeEventType.DISPUTE_WITHDRAWN:
+          return { ...state, status: 'WITHDRAWN' };
+        default:
+          return state;
+      }
+    }, {});
   }
 }
