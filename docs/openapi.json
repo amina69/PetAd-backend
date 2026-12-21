@@ -955,6 +955,26 @@
         ]
       }
     },
+    "/api/v1/admin/analytics/geography": {
+      "get": {
+        "operationId": "GeoAnalyticsController_patterns",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get privacy-suppressed adoption patterns by region",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
     "/api/v1/admin/event-ledger": {
       "get": {
         "operationId": "EventLedgerController_queryEvents",
