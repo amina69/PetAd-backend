@@ -272,6 +272,7 @@ model Session {
 }
 
 model User {
+  notificationPreferences NotificationPreference[]
   id        String   @id @default(uuid())
   email     String   @unique
   // PII columns are nullable so a deleted account can keep its row for
