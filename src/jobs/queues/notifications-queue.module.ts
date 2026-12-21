@@ -25,6 +25,6 @@ import { NotificationPreferencesService } from '../../notifications/notification
     NotificationWorker,
     NotificationPreferencesService,
   ],
-  exports: [NotificationProcessor, NotificationQueueService],
+  exports: [NotificationProcessor, NotificationQueueService, NotificationPreferencesService],
 })
 export class NotificationsQueueModule {}
