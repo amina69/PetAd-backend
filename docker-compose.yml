@@ -15,10 +15,37 @@ services:
       - CHOKIDAR_USEPOLLING=true
       - WATCHPACK_POLLING=true
       - NODE_ENV=development
+      - ROLE=api
+      - DATA_EXPORT_STORAGE_DIR=/app/storage/private/exports
     depends_on:
       - db
       - redis
     restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["sh", "-c", "npm run build && exec node dist/src/worker.js"]
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=development
+      - ROLE=worker
+      - DATA_EXPORT_STORAGE_DIR=/app/storage/private/exports
+    depends_on:
+      - db
+      - redis
+    restart: unless-stopped
+    volumes:
+      - ./storage/private/exports:/app/storage/private/exports
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "node", "-e", "if (Date.now() - require('node:fs').statSync('/tmp/petad-worker-heartbeat').mtimeMs > 20000) process.exit(1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
 
   db:
     image: postgres:15
