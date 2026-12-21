@@ -9,6 +9,7 @@ import { NotificationProcessor } from '../processors/notification.processor';
 import { NotificationQueueService } from '../services/notification-queue.service';
 import { NotificationWorker } from '../workers/notification.worker';
 import { NotificationPreferencesModule } from '../../notifications/notification-preferences.module';
+import { NotificationPreferencesService } from '../../notifications/notification-preferences.service';
 
 @Module({
   imports: [
