@@ -18,6 +18,9 @@ describe('AnchorConfirmationProcessor', () => {
   const mockEventsService = {
     logEvent: jest.fn(),
   };
+  const mockStellarService = {
+    verifyBatch: jest.fn(),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -26,6 +29,7 @@ describe('AnchorConfirmationProcessor', () => {
         AnchorConfirmationProcessor,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: EventsService, useValue: mockEventsService },
+        { provide: StellarService, useValue: mockStellarService },
       ],
     }).compile();
 
