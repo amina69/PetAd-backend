@@ -49,7 +49,7 @@ export class AnchorConfirmationProcessor extends WorkerHost {
         data: { status: 'CONFIRMED' },
       }),
       this.prisma.eventLog.updateMany({
-        where: { batchId },
+        where: { batchId: batch.id },
         data: { txHash, blockHeight },
       }),
     ]);
