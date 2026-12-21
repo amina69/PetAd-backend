@@ -1,8 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Queue } from 'bullmq';
 import { EventType } from '@prisma/client';
-import { ConfigService } from '@nestjs/config';
-import { DATA_EXPORT_QUEUE_NAME, NOTIFICATION_QUEUE_NAME, getRedisConnection } from '../jobs/queues/queue.config';
 import { PrismaService } from '../prisma/prisma.service';
 import { MetricsService } from './metrics.service';
 
@@ -14,33 +11,20 @@ export class MetricsCollector {
   constructor(
     private readonly prisma: PrismaService,
     private readonly metrics: MetricsService,
-    private readonly config: ConfigService,
   ) {}
 
   async collect(): Promise<void> {
     const tasks = [
       this.collectEscrows(),
-      this.collectDatabase(),
-      this.collectQueues(),
+      Promise.resolve().then(() => this.collectDatabase()),
       this.collectAnchoringLag(),
     ];
     const results = await Promise.allSettled(tasks);
     for (const result of results) {
       if (result.status === 'rejected') {
-        this.logger.warn('One metrics collector failed; serving available metrics');
-      }
-    }
-  }
-
-  private async collectQueues(): Promise<void> {
-    const connection = getRedisConnection(this.config);
-    for (const name of [NOTIFICATION_QUEUE_NAME, DATA_EXPORT_QUEUE_NAME] as const) {
-      const queue = new Queue(name, { connection });
-      try {
-        const counts = await queue.getJobCounts('waiting', 'active', 'delayed', 'completed', 'failed');
-        this.metrics.setQueueStats(name, counts);
-      } finally {
-        await queue.close();
+        this.logger.warn(
+          'One metrics collector failed; serving available metrics',
+        );
       }
     }
   }
@@ -55,7 +39,7 @@ export class MetricsCollector {
     );
   }
 
-  private async collectDatabase(): Promise<void> {
+  private collectDatabase(): void {
     this.metrics.setDbPoolStats(this.prisma.getPoolStats());
   }
 
@@ -63,13 +47,21 @@ export class MetricsCollector {
     const oldest = await this.prisma.eventLog.findFirst({
       where: {
         txHash: null,
-        eventType: { in: [EventType.ESCROW_FUNDED, EventType.ESCROW_RELEASED, EventType.ESCROW_REFUNDED] },
+        eventType: {
+          in: [
+            EventType.ESCROW_FUNDED,
+            EventType.ESCROW_RELEASED,
+            EventType.ESCROW_REFUNDED,
+          ],
+        },
       },
       orderBy: { createdAt: 'asc' },
       select: { createdAt: true },
     });
     this.metrics.setAnchoringLag(
-      oldest ? Math.max(0, (Date.now() - oldest.createdAt.getTime()) / 1000) : 0,
+      oldest
+        ? Math.max(0, (Date.now() - oldest.createdAt.getTime()) / 1000)
+        : 0,
     );
   }
 }

@@ -33,7 +33,11 @@ export class RevenueReportWorker implements OnModuleInit, OnModuleDestroy {
             await this.processor.process(job.data);
           }
         },
-        { connection: getRedisConnection(this.configService) },
+        {
+          connection: getRedisConnection(this.configService),
+          stalledInterval: 60_000,
+          maxStalledCount: 1,
+        },
       );
     } catch {
       this.logger.warn(

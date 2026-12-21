@@ -1,10 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from 'prom-client';
+import {
+  Counter,
+  Gauge,
+  Histogram,
+  Registry,
+  collectDefaultMetrics,
+} from 'prom-client';
 import { EscrowStatus } from '@prisma/client';
 
 const HTTP_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
 const ESCROW_STATES = Object.values(EscrowStatus);
-const QUEUE_STATES = ['waiting', 'active', 'delayed', 'completed', 'failed'] as const;
+const QUEUE_STATES = [
+  'waiting',
+  'active',
+  'delayed',
+  'completed',
+  'failed',
+] as const;
 export type QueueState = (typeof QUEUE_STATES)[number];
 
 /** Single registry: never register metrics in the global prom-client registry. */
@@ -34,6 +46,18 @@ export class MetricsService {
     name: 'petad_queue_jobs',
     help: 'BullMQ job counts by known queue and state',
     labelNames: ['queue', 'state'] as const,
+    registers: [this.registry],
+  });
+  readonly queueProcessingP95 = new Gauge({
+    name: 'petad_queue_processing_duration_p95_seconds',
+    help: 'Approximate p95 execution duration from recent completed jobs',
+    labelNames: ['queue'] as const,
+    registers: [this.registry],
+  });
+  readonly queueStuck = new Gauge({
+    name: 'petad_queue_stuck_jobs',
+    help: 'Active jobs exceeding the configured expected duration multiplier',
+    labelNames: ['queue'] as const,
     registers: [this.registry],
   });
   readonly stellarLatency = new Histogram({
@@ -68,12 +92,17 @@ export class MetricsService {
 
   /** Only these static operation labels are accepted; arbitrary input becomes 'other'. */
   private stellarOperation(operation: string): string {
-    return ['submit', 'fetch', 'account', 'transaction', 'anchor'].includes(operation)
+    return ['submit', 'fetch', 'account', 'transaction', 'anchor'].includes(
+      operation,
+    )
       ? operation
       : 'other';
   }
 
-  async measureStellar<T>(operation: string, work: () => Promise<T>): Promise<T> {
+  async measureStellar<T>(
+    operation: string,
+    work: () => Promise<T>,
+  ): Promise<T> {
     const label = this.stellarOperation(operation);
     const stop = this.stellarLatency.startTimer({ operation: label });
     try {
@@ -86,13 +115,20 @@ export class MetricsService {
     }
   }
 
-  setDbPoolStats(stats: { totalCount: number; idleCount: number; waitingCount: number }): void {
+  setDbPoolStats(stats: {
+    totalCount: number;
+    idleCount: number;
+    waitingCount: number;
+  }): void {
     this.dbPool.set({ state: 'total' }, stats.totalCount);
     this.dbPool.set({ state: 'idle' }, stats.idleCount);
     this.dbPool.set({ state: 'waiting' }, stats.waitingCount);
   }
 
-  setQueueStats(queue: string, counts: Partial<Record<QueueState, number>>): void {
+  setQueueStats(
+    queue: string,
+    counts: Partial<Record<QueueState, number>>,
+  ): void {
     for (const state of QUEUE_STATES) {
       this.queueJobs.set({ queue, state }, counts[state] ?? 0);
     }
@@ -105,6 +141,7 @@ export class MetricsService {
   }
 
   setAnchoringLag(seconds: number): void {
-    if (Number.isFinite(seconds) && seconds >= 0) this.anchoringLag.set(seconds);
+    if (Number.isFinite(seconds) && seconds >= 0)
+      this.anchoringLag.set(seconds);
   }
 }
