@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { NotificationProcessor } from './notification.processor';
 import { EmailService } from '../../email/email.service';
 import { LoggingService } from '../../logging/logging.service';
+import { NotificationPreferencesService } from '../../notifications/notification-preferences.service';
 
 describe('NotificationProcessor', () => {
   const mockEmailService = {
@@ -10,6 +11,10 @@ describe('NotificationProcessor', () => {
 
   const mockLoggingService = {
     log: jest.fn(),
+  };
+
+  const mockPreferencesService = {
+    checkPreferences: jest.fn().mockResolvedValue(true),
   };
 
   let processor: NotificationProcessor;
@@ -22,6 +27,7 @@ describe('NotificationProcessor', () => {
         NotificationProcessor,
         { provide: EmailService, useValue: mockEmailService },
         { provide: LoggingService, useValue: mockLoggingService },
+        { provide: NotificationPreferencesService, useValue: mockPreferencesService },
       ],
     }).compile();
 
