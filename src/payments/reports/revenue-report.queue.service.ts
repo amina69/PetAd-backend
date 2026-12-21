@@ -26,6 +26,10 @@ export class RevenueReportQueueService implements OnModuleDestroy {
   private readonly logger = new Logger(RevenueReportQueueService.name);
   private queue: Queue<RevenueReportJobPayload> | null = null;
 
+  getQueueForMonitoring() {
+    return this.queue;
+  }
+
   constructor(
     private readonly configService: ConfigService,
     @Optional()

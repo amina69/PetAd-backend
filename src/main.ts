@@ -19,6 +19,7 @@ import {
   createOpenApiDocument,
   SWAGGER_PATH,
 } from './common/openapi';
+import { mountQueueBoard } from './jobs/board/queue-board';
 import { MetricsService } from './metrics/metrics.service';
 import { httpMetricsMiddleware } from './metrics/metrics.middleware';
 import { metricsBasicAuth } from './metrics/metrics.auth';
@@ -144,6 +145,8 @@ async function bootstrap() {
       next();
     });
   }
+
+  mountQueueBoard(app);
 
   // 6. Global validation pipe.
   app.useGlobalPipes(
