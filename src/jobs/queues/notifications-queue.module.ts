@@ -22,6 +22,7 @@ import { NotificationPreferencesModule } from '../../notifications/notification-
     NotificationProcessor,
     NotificationQueueService,
     NotificationWorker,
+    NotificationPreferencesService,
   ],
   exports: [NotificationProcessor, NotificationQueueService],
 })
