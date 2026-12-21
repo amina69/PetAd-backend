@@ -955,6 +955,58 @@
         ]
       }
     },
+    "/api/v1/admin/analytics/overview": {
+      "get": {
+        "operationId": "PlatformOverviewController_overview",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "granularity",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Platform analytics aggregated by UTC day, week or month",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
     "/api/v1/admin/event-ledger": {
       "get": {
         "operationId": "EventLedgerController_queryEvents",
