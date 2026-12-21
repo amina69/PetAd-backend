@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class RatingSummaryDto {
   @ApiProperty({ example: 5.0, description: 'Average rating score' })
@@ -6,6 +6,14 @@ export class RatingSummaryDto {
 
   @ApiProperty({ example: 10, description: 'Total count of reviews' })
   count: number;
+}
+
+export class EarnedBadgeDto {
+  @ApiProperty()
+  code: string;
+
+  @ApiProperty({ type: [String] })
+  supportingEventIds: string[];
 }
 
 export class PublicProfileDto {
@@ -35,11 +43,14 @@ export class PublicProfileDto {
   memberSince: string;
 
   @ApiProperty({
-    example: ['VERIFIED_SHELTER'],
+    example: ['TRUSTED_ADOPTER'],
     type: [String],
     description: 'List of badges earned by user',
   })
   verifiedBadges: string[];
+
+  @ApiPropertyOptional({ type: [EarnedBadgeDto] })
+  earnedBadges?: EarnedBadgeDto[];
 
   @ApiProperty({
     example: 3,

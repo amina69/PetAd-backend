@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadgesService } from './badges/badges.service';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { Prisma, TrustEventType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
@@ -47,6 +48,7 @@ export class TrustScoreService {
     private readonly scoring: TrustScoringService,
     private readonly anchors: TrustAnchorService,
     private readonly events: EventsService,
+    @Optional() private readonly badges?: BadgesService,
   ) {}
 
   async recomputeUser(
@@ -61,6 +63,7 @@ export class TrustScoreService {
     });
 
     if (!options.force && !this.hasDrift(previous, prepared.result)) {
+      await this.badges?.refresh(userId);
       return prepared.result;
     }
 
@@ -133,6 +136,7 @@ export class TrustScoreService {
       });
     }
 
+    await this.badges?.refresh(userId);
     return prepared.result;
   }
 

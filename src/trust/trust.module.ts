@@ -1,3 +1,4 @@
+import { BadgesModule } from './badges/badges.module';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -30,7 +31,7 @@ import { TrustAdminController } from './trust-admin.controller';
 import { VerificationController } from './verification.controller';
 
 @Module({
-  imports: [PrismaModule, LoggingModule, EventsModule],
+  imports: [BadgesModule, PrismaModule, LoggingModule, EventsModule],
   controllers: [
     AntiAbuseReviewsController,
     AntiAbuseTrustAdminController,

@@ -130,6 +130,8 @@ enum EventType {
   DOCUMENT_VERIFIED
   REVIEW_CREATED
   TRUST_SCORE_UPDATED
+  TRUST_BADGE_AWARDED
+  TRUST_BADGE_REVOKED
   USER_SUSPENDED
   USER_REINSTATED
   USER_DELETED
@@ -322,6 +324,7 @@ model User {
 
   trustScoreSnapshot TrustScore?
   trustEvents        TrustEvent[]     @relation("TrustEventSubjects")
+  badges UserBadge[]
   reviewsWritten     Review[]         @relation("ReviewsWritten")
   reviewsReceived    Review[]         @relation("ReviewsReceived")
   reviewResponses    ReviewResponse[] @relation("ReviewResponses")
@@ -1072,4 +1075,24 @@ model Receipt {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@map("receipts")
+}
+
+model BadgeDefinition {
+  code   String      @id
+  label  String
+  awards UserBadge[]
+
+  @@map("badge_definitions")
+}
+
+model UserBadge {
+  userId             String   @map("user_id")
+  badgeCode          String   @map("badge_code")
+  supportingEventIds String[] @map("supporting_event_ids")
+  awardedAt          DateTime @default(now()) @map("awarded_at")
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  definition         BadgeDefinition @relation(fields: [badgeCode], references: [code])
+
+  @@id([userId, badgeCode])
+  @@map("user_badges")
 }

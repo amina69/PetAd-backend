@@ -1,3 +1,5 @@
+import { Optional } from '@nestjs/common';
+import { BadgesService } from '../trust/badges/badges.service';
 import {
   BadRequestException,
   ConflictException,
@@ -70,6 +72,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly eventsService: EventsService,
     private readonly cloudinary: CloudinaryService,
+    @Optional() private readonly badges?: BadgesService,
   ) {}
 
   async getPublicProfile(id: string): Promise<PublicProfileDto> {
@@ -105,9 +108,8 @@ export class UsersService {
       [first, lastInitial].filter(Boolean).join(' ') || 'Anonymous';
 
     const verifiedBadges: string[] = [];
-    if (user.role === 'SHELTER') {
-      verifiedBadges.push('VERIFIED_SHELTER');
-    }
+    const earnedBadges = (await this.badges?.forProfile(id)) ?? [];
+    verifiedBadges.push(...earnedBadges.map(({ code }) => code));
     if (user.stellarPublicKey) {
       verifiedBadges.push('STELLAR_VERIFIED');
     }
@@ -142,6 +144,7 @@ export class UsersService {
       avatarUrl: user.avatarUrl ?? null,
       memberSince: user.createdAt.toISOString(),
       verifiedBadges,
+      ...(earnedBadges.length ? { earnedBadges } : {}),
       completedAgreements,
       ratingSummary,
     };
