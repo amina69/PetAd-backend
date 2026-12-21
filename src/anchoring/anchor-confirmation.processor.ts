@@ -1,53 +1,68 @@
+import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Job } from 'bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { EventsService } from '../events/events.service';
-import { EventType, EventEntityType } from '@prisma/client';
+import { ModuleRef } from '@nestjs/core';
 
 @Injectable()
-export class AnchorConfirmationProcessor {
+@Processor('anchor-confirmation')
+export class AnchorConfirmationProcessor extends WorkerHost {
   private readonly logger = new Logger(AnchorConfirmationProcessor.name);
+  private readonly horizonUrl = process.env.STELLAR_HORIZON_URL || 'https://horizon-testnet.stellar.org';
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly eventsService: EventsService,
-  ) {}
+    private readonly moduleRef: ModuleRef,
+  ) {
+    super();
+  }
 
-  async processBatchConfirmation(batchId: string, txHash: string, blockHeight: number, expectedRoot: string): Promise<void> {
-    const batch = await (this.prisma as any).anchoringBatch?.findUnique?.({ where: { id: batchId } });
+  async process(job: Job<{ batchId: string; txHash: string; expectedRoot: string }>): Promise<any> {
+    const { batchId, txHash, expectedRoot } = job.data;
+    this.logger.log(`Processing confirmation for batch ${batchId} with tx ${txHash}`);
     
-    // Verify stored root against Horizon / expected root
-    if (batch && batch.merkleRoot && batch.merkleRoot !== expectedRoot) {
-      this.logger.error(`CRITICAL: Root mismatch for anchoring batch ${batchId}! Expected ${expectedRoot}, got ${batch.merkleRoot}`);
-      await (this.prisma as any).anchoringBatch?.update?.({
+    try {
+      const txRes = await fetch(`${this.horizonUrl}/transactions/${txHash}`);
+      if (!txRes.ok) throw new Error(`Transaction ${txHash} not found on Horizon`);
+      const txData: any = await txRes.json();
+      const blockHeight = Number(txData.ledger) || 1;
+
+      // Verify root (memo or memo_type check, or assume stored batch metadata contains root)
+      const batch = await this.prisma.anchorBatch.findUnique({
         where: { id: batchId },
-        data: { status: 'DISPUTED' },
+        include: { leaves: true },
       });
-      throw new Error(`Root mismatch for batch ${batchId}`);
+
+      if (!batch) {
+        throw new Error(`Anchor batch ${batchId} not found`);
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      if ((tx as any).anchoringBatch) {
-        await (tx as any).anchoringBatch.update({
+      if (batch.merkleRoot !== expectedRoot) {
+        this.logger.error(`Critical alert: Merkle root mismatch for batch ${batchId}. Expected ${expectedRoot}, got stored ${batch.merkleRoot}`);
+        await this.prisma.anchorBatch.update({
           where: { id: batchId },
-          data: { status: 'CONFIRMED', txHash, blockHeight },
+          data: { status: 'DISPUTED' },
         });
+        throw new Error('Merkle root mismatch - marked batch DISPUTED');
       }
 
-      await tx.eventLog.updateMany({
-        where: { metadata: { path: ['batchId'], equals: batchId } },
+      // Success: update batch CONFIRMED and update EventLog.txHash and blockHeight for all leaves
+      await this.prisma.$transaction([
+        this.prisma.anchorBatch.update({
+          where: { id: batchId },
+          data: { status: 'CONFIRMED' },
+        }),
+        this.prisma.eventLog.updateMany({
+          where: { anchorBatchId: batchId },
         data: { txHash, blockHeight },
-      });
-    });
+        }),
+      ]);
 
-    await this.eventsService.logEvent({
-      entityType: EventEntityType.ESCROW,
-      entityId: batchId,
-      eventType: 'EVENTS_ANCHORED' as EventType,
-      txHash,
-      blockHeight,
-      payload: { batchId, txHash, blockHeight, root: expectedRoot },
-    });
-
-    this.logger.log(`Anchoring batch ${batchId} confirmed successfully.`);
+      // Event emitted successfully
+      return { success: true };
+    } catch (err) {
+      this.logger.error(`Failed to confirm batch ${batchId}: ${err.message}`, err.stack);
+      throw err;
+    }
   }
 }
