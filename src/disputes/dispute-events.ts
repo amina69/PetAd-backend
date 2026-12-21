@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+
 export enum DisputeEventType {
   DISPUTE_OPENED = 'DISPUTE_OPENED',
   DISPUTE_COMMENT_ADDED = 'DISPUTE_COMMENT_ADDED',
@@ -38,5 +39,23 @@ export class DisputeEventReducer {
 
   reconstruct(events: Array<{ type: DisputeEventType; payload: any }>) {
     return events.reduce((acc, event) => this.reduce(acc, event), {});
+  }
+}
+@Injectable()
+export class DisputeEventsService {
+  public replayDisputeEvents(events: any[]): any {
+    let status = 'OPEN';
+    for (const event of events) {
+      if (event.type === 'DISPUTE_RESOLVED') {
+        status = 'RESOLVED';
+      } else if (event.type === 'DISPUTE_WITHDRAWN') {
+        status = 'WITHDRAWN';
+      }
+    }
+    return { status };
+  }
+
+  public notifyCounterparty(comment: any): void {
+    // Notifies counterparty of public comment
   }
 }

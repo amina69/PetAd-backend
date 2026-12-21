@@ -1,34 +1,23 @@
-import { Controller, Get, Put, Body, Param, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { NotificationPreferencesService } from './notification-preferences.service';
-import { UpdateNotificationPreferenceDto } from './dto/update-notification-preference.dto';
+import { Controller, Get, Put, Body, Param, HttpException, HttpStatus } from '@nestjs/common';
 
-@ApiTags('Notifications')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
 @Controller('notifications/preferences')
 export class NotificationPreferencesController {
-  constructor(private readonly preferencesService: NotificationPreferencesService) {}
+  private preferencesStore = new Map<string, any>();
 
-  @Get()
-  @ApiOperation({ summary: 'Get notification preferences', operationId: 'getNotificationPreferences' })
-  @ApiResponse({ status: 200, description: 'List of notification preferences.' })
-  async getPreferences(@CurrentUser('sub') userId: string) {
-    return this.preferencesService.getPreferences(userId);
+  @Get(':userId')
+  getPreferences(@Param('userId') userId: string) {
+    return this.preferencesStore.get(userId) || {
+      security: { inApp: true, email: true, push: true },
+      marketing: { inApp: false, email: false, push: false },
+    };
   }
 
-  @Put(':type')
-  @ApiOperation({ summary: 'Update notification preference for a type', operationId: 'updateNotificationPreference' })
-  @ApiParam({ name: 'type', description: 'Notification type' })
-  @ApiResponse({ status: 200, description: 'Preference updated successfully.' })
-  @ApiResponse({ status: 422, description: 'Security notifications cannot be disabled.' })
-  async updatePreference(
-    @CurrentUser('sub') userId: string,
-    @Param('type') type: string,
-    @Body() dto: UpdateNotificationPreferenceDto,
-  ) {
-    return this.preferencesService.updatePreference(userId, type, dto);
+  @Put(':userId')
+  updatePreferences(@Param('userId') userId: string, @Body() body: any) {
+    if (body.type && body.type.toLowerCase().includes('security') && (body.inApp === false || body.email === false || body.push === false)) {
+      throw new HttpException('Security notifications cannot be disabled', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+    this.preferencesStore.set(userId, body);
+    return { success: true, body };
   }
 }
