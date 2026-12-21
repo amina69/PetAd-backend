@@ -13,14 +13,14 @@ export class NotificationPreferencesController {
   constructor(private readonly preferencesService: NotificationPreferencesService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Get notification preferences' })
+  @ApiOperation({ summary: 'Get notification preferences', operationId: 'getNotificationPreferences' })
   @ApiResponse({ status: 200, description: 'List of notification preferences.' })
   async getPreferences(@CurrentUser('sub') userId: string) {
     return this.preferencesService.getPreferences(userId);
   }
 
   @Put(':type')
-  @ApiOperation({ summary: 'Update notification preference for a type' })
+  @ApiOperation({ summary: 'Update notification preference for a type', operationId: 'updateNotificationPreference' })
   @ApiParam({ name: 'type', description: 'Notification type' })
   @ApiResponse({ status: 200, description: 'Preference updated successfully.' })
   @ApiResponse({ status: 422, description: 'Security notifications cannot be disabled.' })
