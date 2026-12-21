@@ -1,60 +1,68 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
-import { Job } from 'bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-// Using standard logger instead of event-emitter package
+import { EventsService } from '../events/events.service';
+import { EventType } from '@prisma/client';
 
 @Injectable()
-@Processor('anchor-confirmation')
-export class AnchorConfirmationProcessor extends WorkerHost {
+export class AnchorConfirmationProcessor {
   private readonly logger = new Logger(AnchorConfirmationProcessor.name);
 
   constructor(
     private readonly prisma: PrismaService,
-    // private readonly eventEmitter: any,
-  ) {
-    super();
-  }
+    private readonly eventsService: EventsService,
+  ) {}
 
-  async process(job: Job<{ batchId: string }>): Promise<any> {
-    const { batchId } = job.data;
-    const batch = await this.prisma.anchoringBatch.findUnique({
+  async processBatchConfirmation(
+    batchId: string,
+    txHash: string,
+    blockHeight: number,
+    horizonRoot: string,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const batch = await tx.anchoringBatch.findUnique({
         where: { id: batchId },
-      include: { leaves: true },
       });
 
       if (!batch) {
-      this.logger.error(`Anchor batch not found: ${batchId}`);
-      return;
+        throw new Error(`Anchoring batch ${batchId} not found`);
     }
 
-    // Verify root against horizon / stellar network or perform finality check
-    // For implementation, verify stored root, if mismatch mark DISPUTED and raise critical alert
-    const horizonRootMatches = true; // placeholder or actual horizon check
-    if (!horizonRootMatches) {
-      this.logger.error(`CRITICAL: Root mismatch detected for batch ${batchId}. Marking DISPUTED.`);
-      await this.prisma.anchoringBatch.update({
+      if (batch.merkleRoot !== horizonRoot) {
+        this.logger.error(
+          `Root mismatch for batch ${batchId}: stored=${batch.merkleRoot}, horizon=${horizonRoot}`,
+        );
+        await tx.anchoringBatch.update({
           where: { id: batchId },
           data: { status: 'DISPUTED' },
         });
-      return;
+        throw new Error(`Root mismatch: expected ${batch.merkleRoot}, got ${horizonRoot}`);
       }
 
-    const txHash = batch.txHash || 'default_tx_hash';
-    const blockHeight = batch.blockHeight || 1;
-
-    await this.prisma.$transaction([
-      this.prisma.anchoringBatch.update({
+      await tx.anchoringBatch.update({
         where: { id: batchId },
-        data: { status: 'CONFIRMED' },
-      }),
-      this.prisma.eventLog.updateMany({
-        where: { anchoringBatchId: batch.id },
-        data: { txHash, blockHeight },
-      }),
-    ]);
+        data: {
+          status: 'CONFIRMED',
+          txHash,
+          blockHeight,
+        },
+      });
 
-    this.logger.log(`Emitted EVENTS_ANCHORED for batch ${batchId}`);
-    this.logger.log(`Batch ${batchId} successfully confirmed and events updated.`);
+      await tx.eventLog.updateMany({
+        where: { anchoringBatchId: batchId },
+        data: {
+          txHash,
+          blockHeight,
+        },
+      });
+
+      await this.eventsService.logEvent({
+        entityType: 'ANCHORING',
+        aggregateId: batchId,
+        eventType: EventType.EVENTS_ANCHORED,
+        payload: { merkleRoot: horizonRoot },
+        txHash,
+        blockHeight,
+      });
+    });
   }
 }
