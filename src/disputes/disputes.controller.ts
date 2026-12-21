@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Req, UseGuards, HttpException, HttpStatus } from '@nestjs/common';
+import { Controller, Post, Body, Req, UseGuards, HttpException, HttpStatus, UsePipes, ValidationPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CreateDisputeDto } from './dto/create-dispute.dto';
 import { Request } from 'express';
@@ -11,6 +11,7 @@ interface AuthRequest extends Request {
 @Controller('disputes')
 export class DisputesController {
   @Post()
+  @UsePipes(new ValidationPipe({ transform: true }))
   @ApiOperation({ summary: 'Create a dispute' })
   @ApiResponse({ status: 201, description: 'Dispute opened successfully' })
   @ApiResponse({ status: 404, description: 'Non-party gets 404' })
