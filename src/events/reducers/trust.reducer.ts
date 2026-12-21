@@ -67,7 +67,7 @@ export function trustReducer(
     case EventType.DISPUTE_ASSIGNED:
     case EventType.DISPUTE_WITHDRAWN:
       return state;
-    default: {
+    default:
       return state;
   }
 }
