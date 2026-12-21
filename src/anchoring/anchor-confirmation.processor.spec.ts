@@ -46,7 +46,7 @@ describe('AnchorConfirmationProcessor', () => {
     expect(mockEventsService.logEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         aggregateId: 'batch-1',
-        eventType: 'EVENTS_ANCHORED',
+        entityType: 'ANCHORING',
         txHash: 'tx-abc',
         blockHeight: 100,
       }),
