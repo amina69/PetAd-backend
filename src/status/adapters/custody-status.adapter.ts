@@ -16,7 +16,7 @@ export class CustodyStatusAdapter {
 
     const current = custody.status;
     const steps = ['PENDING', 'ACTIVE', 'COMPLETED'];
-    const terminalStatuses = ['COMPLETED', 'CANCELled', 'REJECTED', 'TERMINATED'];
+    const terminalStatuses = ['COMPLETED', 'CANCELLED', 'REJECTED', 'TERMINATED'];
     const isTerminal = terminalStatuses.includes(current);
 
     let nextActions: string[] = [];
