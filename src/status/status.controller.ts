@@ -1,7 +1,7 @@
 import { Controller, Get, Param, Req, Res } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { StatusService } from './status.service';
-import { Request, Response } from 'express';
+import type { Request, Response } from 'express';
 
 @ApiTags('status')
 @Controller('status')
