@@ -217,8 +217,26 @@ export class TrustScoreService {
   }
 
   private async prepare(userId: string, asOf: Date) {
+    const hidden = await this.prisma.review.findMany({
+      where: { subjectId: userId, visibility: { not: 'VISIBLE' } },
+      select: { id: true },
+    });
     const events = await this.prisma.trustEvent.findMany({
-      where: { subjectUserId: userId },
+      where: {
+        subjectUserId: userId,
+        ...(hidden.length
+          ? {
+              NOT: {
+                source: {
+                  event: {
+                    entityType: 'REVIEW',
+                    entityId: { in: hidden.map(({ id }) => id) },
+                  },
+                },
+              },
+            }
+          : {}),
+      },
       select: {
         id: true,
         type: true,

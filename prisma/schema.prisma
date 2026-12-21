@@ -129,6 +129,7 @@ enum EventType {
   DISPUTE_RESOLVED_AGAINST
   DOCUMENT_VERIFIED
   REVIEW_CREATED
+  REVIEW_MODERATED
   TRUST_SCORE_UPDATED
   USER_SUSPENDED
   USER_REINSTATED
@@ -877,12 +878,19 @@ model TrustScore {
   @@map("trust_scores")
 }
 
+enum ReviewVisibility {
+  VISIBLE
+  HIDDEN
+  DELETED
+}
+
 model Review {
   id String @id @default(uuid())
 
   rating Int
   title  String
   body   String
+  visibility ReviewVisibility @default(VISIBLE)
 
   reviewerId String @map("reviewer_id")
   reviewer   User   @relation("ReviewsWritten", fields: [reviewerId], references: [id])
@@ -903,6 +911,7 @@ model Review {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([subjectId, createdAt])
+  @@index([subjectId, visibility, createdAt])
   @@index([reviewerId])
   @@index([adoptionId])
   @@index([custodyId])
@@ -941,6 +950,9 @@ model ReviewReport {
 
   createdAt DateTime @default(now()) @map("created_at")
 
+  resolvedAt DateTime? @map("resolved_at")
+
+  @@index([resolvedAt, createdAt])
   @@unique([reviewId, reporterId])
   @@index([reason])
   @@map("review_reports")
