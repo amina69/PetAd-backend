@@ -5,6 +5,9 @@ export interface ReplayedDisputeState {
   disputeId?: string;
   reason?: string;
   resolution?: string;
+  assignedTo?: string;
+  commentsCount?: number;
+  evidenceCount?: number;
 }
 
 export interface DisputeReplayEvent {
@@ -16,7 +19,42 @@ export function disputeReducer(
   state: ReplayedDisputeState,
   event: DisputeReplayEvent,
 ): ReplayedDisputeState {
+  const payload = (event.payload ?? {}) as Record<string, unknown>;
   switch (event.eventType) {
+    case EventType.DISPUTE_OPENED:
+      return {
+        ...state,
+        status: 'OPEN',
+        disputeId: (payload.disputeId as string) ?? state.disputeId,
+        reason: (payload.reason as string) ?? state.reason,
+      };
+    case EventType.DISPUTE_ASSIGNED:
+      return {
+        ...state,
+        status: 'ASSIGNED',
+        assignedTo: (payload.assignedTo as string) ?? state.assignedTo,
+      };
+    case EventType.DISPUTE_COMMENT_ADDED:
+      return {
+        ...state,
+        commentsCount: (state.commentsCount ?? 0) + 1,
+      };
+    case EventType.DISPUTE_EVIDENCE_ADDED:
+      return {
+        ...state,
+        evidenceCount: (state.evidenceCount ?? 0) + 1,
+      };
+    case EventType.DISPUTE_RESOLVED:
+      return {
+        ...state,
+        status: 'RESOLVED',
+        resolution: (payload.resolution as string) ?? state.resolution,
+      };
+    case EventType.DISPUTE_WITHDRAWN:
+      return {
+        ...state,
+        status: 'WITHDRAWN',
+      };
     case EventType.ADOPTION_REQUESTED:
     case EventType.ADOPTION_APPROVED:
     case EventType.ADOPTION_REJECTED:
@@ -24,8 +62,6 @@ export function disputeReducer(
     case EventType.ADOPTION_CANCELLED:
     case EventType.ADOPTION_ESCROW_CREATED:
     case EventType.ADOPTION_ESCROW_FUNDED:
-    case EventType.DISPUTE_OPENED:
-    case EventType.DISPUTE_RESOLVED:
     case EventType.PET_REGISTERED:
     case EventType.PET_LISTED:
     case EventType.PET_ADOPTED:
@@ -48,7 +84,6 @@ export function disputeReducer(
     case EventType.CUSTODY_CANCELLED:
     case EventType.USER_SUSPENDED:
     case EventType.USER_REINSTATED:
-    case EventType.DISPUTE_OPENED:
     case EventType.DISPUTE_RESOLVED_IN_FAVOUR:
     case EventType.DISPUTE_RESOLVED_AGAINST:
     case EventType.DOCUMENT_VERIFIED:
