@@ -4572,6 +4572,24 @@
           "createdAt"
         ]
       },
+      "EarnedBadgeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "supportingEventIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "supportingEventIds"
+        ]
+      },
       "RatingSummaryDto": {
         "type": "object",
         "properties": {
@@ -4617,12 +4635,18 @@
           },
           "verifiedBadges": {
             "example": [
-              "VERIFIED_SHELTER"
+              "TRUSTED_ADOPTER"
             ],
             "description": "List of badges earned by user",
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "earnedBadges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EarnedBadgeDto"
             }
           },
           "completedAgreements": {

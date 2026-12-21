@@ -158,7 +158,7 @@ describe('UsersService', () => {
       expect(profile.displayName).toBe('Madonna');
     });
 
-    it('assigns VERIFIED_SHELTER badge to shelter users', async () => {
+    it('does not treat the shelter role as certification', async () => {
       mockPrisma.user.findUnique.mockResolvedValue({
         ...mockUser,
         role: 'SHELTER',
@@ -169,7 +169,7 @@ describe('UsersService', () => {
       mockPrisma.custody.count.mockResolvedValue(0);
 
       const profile = await service.getPublicProfile('usr-1');
-      expect(profile.verifiedBadges).toEqual(['VERIFIED_SHELTER']);
+      expect(profile.verifiedBadges).toEqual([]);
     });
 
     it('throws NotFoundException if user is not found', async () => {
