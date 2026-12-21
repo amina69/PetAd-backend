@@ -95,6 +95,7 @@ enum EventEntityType {
   CUSTODY
   ESCROW
   REVIEW
+  DISPUTE
 }
 
 enum EventType {
@@ -112,7 +113,11 @@ enum EventType {
   ADOPTION_ESCROW_CREATED
   ADOPTION_ESCROW_FUNDED
   DISPUTE_OPENED
+  DISPUTE_COMMENT_ADDED
+  DISPUTE_EVIDENCE_ADDED
+  DISPUTE_ASSIGNED
   DISPUTE_RESOLVED
+  DISPUTE_WITHDRAWN
   CUSTODY_CREATED
   CUSTODY_STARTED
   CUSTODY_COMPLETED
@@ -637,6 +642,20 @@ model ProjectionCheckpoint {
   updatedAt    DateTime @updatedAt
 
   @@index([projection])
+}
+
+model NotificationPreference {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  inApp     Boolean  @default(true)
+  email     Boolean  @default(true)
+  push      Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, type])
 }
 
 model EventLog {
