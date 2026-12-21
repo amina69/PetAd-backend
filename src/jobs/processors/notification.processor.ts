@@ -25,7 +25,7 @@ export class NotificationProcessor {
       const userId = payload?.metadata?.userId;
       const notificationType = payload?.metadata?.type || 'GENERAL';
       if (userId) {
-        const canDeliver = await this.preferencesService.shouldDeliver(userId, notificationType, 'email');
+        const canDeliver = await this.preferencesService.shouldDeliver(userId, String(notificationType), 'email');
         if (!canDeliver) {
           this.logger.log(`Skipping email delivery for user ${userId} and type ${notificationType} due to preferences`);
           return;
