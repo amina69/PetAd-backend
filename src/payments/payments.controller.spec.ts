@@ -67,7 +67,7 @@ describe('PaymentsController', () => {
       data: [],
       nextCursor: null,
     });
-    expect(payments.listPayments).toHaveBeenCalledWith('user-1', query);
+    expect(payments.listPayments).toHaveBeenCalledWith(user, query);
   });
 
   it('passes the full user context to get/pay/complete/refund', async () => {

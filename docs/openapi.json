@@ -3284,6 +3284,26 @@
         "operationId": "PaymentsController_listPayments",
         "parameters": [
           {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First UTC calendar day, inclusive (YYYY-MM-DD).",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last UTC calendar day, inclusive (YYYY-MM-DD).",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -3329,7 +3349,7 @@
             "JWT-auth": []
           }
         ],
-        "summary": "List the current user’s payments",
+        "summary": "List own payments (admins can list all payments)",
         "tags": [
           "payments"
         ]
