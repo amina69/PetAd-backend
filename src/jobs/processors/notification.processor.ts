@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EmailService } from '../../email/email.service';
 import { LoggingService } from '../../logging/logging.service';
+import { NotificationPreferencesService } from '../../notifications/notification-preferences.service';
 import type { NotificationEmailJob } from '../queues/queue.config';
 
 export type { SendTransactionalEmailJobPayload } from '../queues/queue.config';
@@ -12,6 +13,7 @@ export class NotificationProcessor {
   constructor(
     private readonly emailService: EmailService,
     private readonly loggingService: LoggingService,
+    private readonly preferencesService: NotificationPreferencesService,
   ) {}
 
   async process(job: NotificationEmailJob): Promise<void> {
@@ -20,6 +22,15 @@ export class NotificationProcessor {
     const subject = payload?.dto?.subject;
 
     try {
+      const userId = payload?.metadata?.userId;
+      const notificationType = payload?.metadata?.type || 'GENERAL';
+      if (userId) {
+        const canDeliver = await this.preferencesService.shouldDeliver(userId, notificationType, 'email');
+        if (!canDeliver) {
+          this.logger.log(`Skipping email delivery for user ${userId} and type ${notificationType} due to preferences`);
+          return;
+        }
+      }
       await this.emailService.sendTransactionalEmail(payload.dto);
       return;
     } catch (error) {
