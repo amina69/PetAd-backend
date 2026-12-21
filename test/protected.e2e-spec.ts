@@ -23,7 +23,9 @@ describe('Protected Route (e2e)', () => {
   });
 
   afterAll(async () => {
+    if (app) {
     await app.close();
+    }
   });
 
   it('should reject access to protected route without JWT', async () => {

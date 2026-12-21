@@ -7,6 +7,7 @@ import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { PetsModule } from './pets/pets.module';
 import { AdoptionModule } from './adoption/adoption.module';
+import { DisputesModule } from './disputes/disputes.module';
 import { CustodyModule } from './custody/custody.module';
 import { EscrowModule } from './escrow/escrow.module';
 import { EventsModule } from './events/events.module';
@@ -31,6 +32,7 @@ import { TrustModule } from './trust/trust.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { PaymentsModule } from './payments/payments.module';
 import { FlagsModule } from './flags/flags.module';
+import { StatusModule } from './status/status.module';
 import { configuration } from './config/configuration';
 import { MetricsModule } from './metrics/metrics.module';
 
@@ -58,6 +60,7 @@ import { MetricsModule } from './metrics/metrics.module';
     PrismaModule,
     PetsModule,
     AdoptionModule,
+    DisputesModule,
     CustodyModule,
     EscrowModule,
     EventsModule,
@@ -78,6 +81,7 @@ import { MetricsModule } from './metrics/metrics.module';
     ReviewsModule,
     PaymentsModule,
     FlagsModule,
+    StatusModule,
   ],
 
   controllers: [AppController],
