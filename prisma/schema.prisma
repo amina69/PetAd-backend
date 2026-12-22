@@ -89,6 +89,7 @@ enum EscrowStatus {
 }
 
 enum EventEntityType {
+  ANCHORING
   USER
   PET
   ADOPTION
@@ -99,6 +100,7 @@ enum EventEntityType {
 }
 
 enum EventType {
+  EVENTS_ANCHORED
   USER_REGISTERED
   PET_REGISTERED
   PET_LISTED
@@ -658,6 +660,16 @@ model NotificationPreference {
 
   @@unique([userId, type])
   @@map("notification_preferences")
+}
+
+model AnchoringBatch {
+  id          String   @id @default(uuid()) 
+  merkleRoot  String
+  status      String   @default("PENDING")
+  txHash      String?
+  blockHeight Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 model EventLog {
