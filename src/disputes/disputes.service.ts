@@ -26,7 +26,7 @@ export class DisputesService {
     }
 
     const admin = this.isAdmin(userRole);
-    if (!admin && dispute.userId !== userId && dispute.respondentId !== userId) {
+    if (!admin && dispute.userId !== userId && dispute.respondentId !== userId && dispute.initiatorId !== userId) {
       throw new ForbiddenException('Access denied to this dispute');
     }
 
@@ -76,7 +76,7 @@ export class DisputesService {
     }
 
     const admin = this.isAdmin(userRole);
-    if (!admin && dispute.userId !== userId && dispute.respondentId !== userId) {
+    if (!admin && dispute.userId !== userId && dispute.respondentId !== userId && dispute.initiatorId !== userId) {
       throw new ForbiddenException('Access denied to this dispute');
     }
 
