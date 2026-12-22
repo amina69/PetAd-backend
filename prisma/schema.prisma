@@ -786,6 +786,44 @@ model DailyCustody {
   @@map("daily_custody")
 }
 
+model Dispute {
+  id              String           @id @default(uuid())
+  petId           String           @map("pet_id")
+  pet             Pet              @relation(fields: [petId], references: [id], onDelete: Cascade)
+  initiatorId     String           @map(
+    "initiator_id"
+  )
+  initiator       User             @relation("DisputeInitiator", fields: [initiatorId], references: [id])
+  respondentId    String           @map("respondent_id")
+  respondent      User             @relation("DisputeRespondent", fields: [respondentId], references: [id])
+  assignedAdminId String?          @map("assigned_admin_id")
+  assignedAdmin   User?            @relation("DisputeAssignedAdmin", fields: [assignedAdminId], references: [id])
+  status          String           @default("OPEN")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  comments        DisputeComment[]
+
+  @@index([status])
+  @@index([initiatorId])
+  @@index([respondentId])
+  @@map("disputes")
+}
+
+model DisputeComment {
+  id        String   @id @default(uuid())
+  disputeId String   @map("dispute_id")
+  dispute   Dispute  @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  authorId  String   @map("author_id")
+  author    User     @relation("DisputeCommentAuthor", fields: [authorId], references: [id])
+  body      String   @db.Text
+  internal  Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([disputeId, createdAt])
+  @@map("dispute_comments")
+}
+
 model DailyDispute {
   date      DateTime @db.Date
   species   String   @default("UNKNOWN")

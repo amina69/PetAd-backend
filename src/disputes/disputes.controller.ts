@@ -1,17 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Param,
-  Body,
-  Query,
-  UseGuards,
-  Req,
-  HttpCode,
-  HttpStatus,
-  ParseUUIDPipe,
-}
-from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, Query, UseGuards, Req, HttpCode, HttpStatus, ParseUUIDPipe } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { DisputesService } from './disputes.service';
@@ -33,7 +20,7 @@ export class DisputesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: ListDisputeCommentsDto,
   ) {
-    const userId = req.user.userId || req.user.sub;
+    const userId = req.user.userId || req.user.sub || '';
     const userRole = req.user.role;
     return this.disputesService.getDisputeWithComments(
       id,
@@ -50,7 +37,7 @@ export class DisputesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateDisputeCommentDto,
   ) {
-    const userId = req.user.userId || req.user.sub;
+    const userId = req.user.userId || req.user.sub || '';
     const userRole = req.user.role;
     return this.disputesService.postComment(id, userId, userRole, dto);
   }

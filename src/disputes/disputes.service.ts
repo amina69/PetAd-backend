@@ -1,10 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  ForbiddenException,
-  ConflictException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateDisputeCommentDto } from './dto/create-dispute-comment.dto';
 import { ListDisputeCommentsDto } from './dto/list-dispute-comments.dto';
@@ -23,6 +17,8 @@ export class DisputesService {
       where: { id: disputeId },
       include: {
         pet: true,
+        initiator: true,
+        respondent: true,
       },
     });
 
