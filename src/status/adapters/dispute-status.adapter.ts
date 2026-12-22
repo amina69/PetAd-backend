@@ -7,7 +7,7 @@ export class DisputeStatusAdapter {
   constructor(private readonly prisma: PrismaService) {}
 
   async getStatus(id: string): Promise<StatusResponseDto> {
-    const dispute = await this.prisma.dispute.findUnique({
+    const dispute = await (this.prisma as any).dispute.findUnique({
       where: { id },
     });
     if (!dispute) {

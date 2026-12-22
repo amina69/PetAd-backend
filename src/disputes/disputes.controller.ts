@@ -26,6 +26,6 @@ export class DisputesController {
   @ApiResponse({ status: 409, description: 'DISPUTE_ALREADY_OPEN' })
   async create(@Body() createDisputeDto: CreateDisputeDto, @Req() req: AuthRequest) {
     const userId = req.user?.userId || req.user?.sub || req.user?.id;
-    return this.disputesService.createDispute(userId, createDisputeDto);
+    return this.disputesService.createDispute(userId!, createDisputeDto);
   }
 }

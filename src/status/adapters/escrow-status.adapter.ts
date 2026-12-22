@@ -20,7 +20,7 @@ export class EscrowStatusAdapter {
     const isTerminal = terminalStatuses.includes(current);
 
     let nextActions: string[] = [];
-    if (current === 'PENDING') {
+    if (current === ('PENDING' as any)) {
       nextActions = ['fund'];
     } else if (current === 'FUNDED') {
       nextActions = ['release', 'refund', 'dispute'];

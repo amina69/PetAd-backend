@@ -14,7 +14,7 @@ export class DocumentStatusAdapter {
       throw new NotFoundException(`Document with id ${id} not found`);
     }
 
-    const current = doc.status;
+    const current = doc.verificationStatus;
     const steps = ['PENDING_VERIFICATION', 'VERIFIED'];
     const terminalStatuses = ['VERIFIED', 'REJECTED'];
     const isTerminal = terminalStatuses.includes(current);
