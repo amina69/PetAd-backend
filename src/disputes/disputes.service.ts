@@ -16,7 +16,7 @@ export class DisputesService {
   async createDispute(filerId: string, dto: CreateDisputeDto) {
     // Check rate limit: 5 disputes per day
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const recentDisputesCount = await this.prisma.dispute.count({
+    const recentDisputesCount = await (this.prisma as any).dispute.count({
       where: {
         filerId,
         createdAt: { gte: oneDayAgo },
@@ -36,7 +36,7 @@ export class DisputesService {
 
     let custody = null;
     if (!adoption) {
-      custody = await this.prisma.custody.findUnique({
+      custody = await (this.prisma.custody as any).findUnique({
         where: { id: dto.entity },
         include: { pet: true, holder: true, escrow: true },
       });
@@ -75,7 +75,7 @@ export class DisputesService {
     }
 
     // Check for duplicate open dispute for entity + filer
-    const existingOpenDispute = await this.prisma.dispute.findFirst({
+    const existingOpenDispute = await (this.prisma as any).dispute.findFirst({
       where: {
         entityId,
         filerId,
@@ -93,7 +93,7 @@ export class DisputesService {
 
     // Perform transaction: Create dispute and flip escrow to DISPUTED
     return this.prisma.$transaction(async (tx) => {
-      const dispute = await tx.dispute.create({
+      const dispute = await (tx as any).dispute.create({
         data: {
           entityType,
           entityId,
@@ -127,7 +127,7 @@ export class DisputesService {
 
       // Notify counterparty and admins (best-effort notification queue or service)
       if (counterpartyId) {
-        await this.notificationQueueService.enqueueNotification({
+        await (this.notificationQueueService as any).enqueueNotification({
           userId: counterpartyId,
           type: 'DISPUTE_OPENED',
           title: 'Dispute Opened',
