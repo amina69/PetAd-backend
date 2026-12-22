@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateDisputeCommentDto } from './dto/create-dispute-comment.dto';
 import { ListDisputeCommentsDto } from './dto/list-dispute-comments.dto';
@@ -7,49 +7,46 @@ import { ListDisputeCommentsDto } from './dto/list-dispute-comments.dto';
 export class DisputesService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private isAdmin(role: string): boolean {
+    return ['ADMIN', 'SUPER_ADMIN', 'SUPPORT'].includes(role);
+  }
+
   async getDisputeWithComments(
-    disputeId: string,
+    id: string,
     userId: string,
     userRole: string,
     query: ListDisputeCommentsDto,
   ) {
-    const dispute = await this.prisma.dispute.findUnique({
-      where: { id: disputeId },
-      include: {
-        pet: true,
-        initiator: true,
-        respondent: true,
-      },
+    const dispute = await (this.prisma as any).dispute.findUnique({
+      where: { id },
     });
 
     if (!dispute) {
       throw new NotFoundException('Dispute not found');
     }
 
-    const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
-    const isParty = dispute.initiatorId === userId || dispute.respondentId === userId || dispute.assignedAdminId === userId;
-
-    if (!isAdmin && !isParty) {
+    const admin = this.isAdmin(userRole);
+    if (!admin && dispute.userId !== userId && dispute.respondentId !== userId) {
       throw new ForbiddenException('Access denied to this dispute');
     }
 
-    const page = query.page || 1;
-    const limit = query.limit || 100;
+    const page = query.page && query.page > 0 ? query.page : 1;
+    const limit = query.limit && query.limit > 0 ? query.limit : 50;
     const skip = (page - 1) * limit;
 
-    const whereComment: any = { disputeId };
-    if (!isAdmin) {
+    const whereComment: any = { disputeId: id };
+    if (!admin) {
       whereComment.internal = false;
     }
 
     const [comments, total] = await Promise.all([
-      this.prisma.disputeComment.findMany({
+      (this.prisma as any).disputeComment.findMany({
         where: whereComment,
         orderBy: { createdAt: 'asc' },
         skip,
         take: limit,
       }),
-      this.prisma.disputeComment.count({ where: whereComment }),
+      (this.prisma as any).disputeComment.count({ where: whereComment }),
     ]);
 
     return {
@@ -65,45 +62,37 @@ export class DisputesService {
   }
 
   async postComment(
-    disputeId: string,
+    id: string,
     userId: string,
     userRole: string,
     dto: CreateDisputeCommentDto,
   ) {
-    const dispute = await this.prisma.dispute.findUnique({
-      where: { id: disputeId },
+    const dispute = await (this.prisma as any).dispute.findUnique({
+      where: { id },
     });
 
     if (!dispute) {
       throw new NotFoundException('Dispute not found');
     }
 
-    const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
-    const isParty = dispute.initiatorId === userId || dispute.respondentId === userId || dispute.assignedAdminId === userId;
-
-    if (!isAdmin && !isParty) {
+    const admin = this.isAdmin(userRole);
+    if (!admin && dispute.userId !== userId && dispute.respondentId !== userId) {
       throw new ForbiddenException('Access denied to this dispute');
     }
 
-    const resolvedStatuses = ['RESOLVED', 'CLOSED', 'REJECTED'];
-    if (resolvedStatuses.includes(dispute.status)) {
-      throw new ConflictException('Cannot comment on a closed or resolved dispute');
+    if (dispute.status === 'RESOLVED' || dispute.status === 'CLOSED') {
+      throw new ConflictException('Cannot post comments on a resolved or closed dispute');
     }
 
-    const isInternal = dto.internal === true;
-    if (isInternal && !isAdmin) {
-      throw new ForbiddenException('Only admins can post internal notes');
-    }
+    const isInternal = admin && dto.internal === true;
+    const trimmedBody = dto.body ? dto.body.trim() : '';
 
-    if (/<[a-z][\s\S]*>/i.test(dto.body)) {
-      throw new BadRequestException('Plain text only; HTML tags are not allowed');
-    }
-
-    const comment = await this.prisma.disputeComment.create({
+    const comment = await (this.prisma as any).disputeComment.create({
       data: {
-        disputeId,
-        authorId: userId,
-        body: dto.body,
+        disputeId: id,
+        userId,
+        role: userRole,
+        body: trimmedBody,
         internal: isInternal,
       },
     });

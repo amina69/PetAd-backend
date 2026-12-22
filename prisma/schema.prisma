@@ -786,6 +786,19 @@ model DailyCustody {
   @@map("daily_custody")
 }
 
+model DisputeComment {
+  id        String   @id @default(uuid())
+  disputeId String
+  dispute   Dispute  @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  userId    String
+  role      String
+  body      String
+  internal  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([disputeId])
+}
+
 model Dispute {
   id              String           @id @default(uuid())
   petId           String           @map("pet_id")
