@@ -267,6 +267,7 @@ model Session {
 }
 
 model User {
+  refundDecisions PaymentRefundRequest[]
   id        String   @id @default(uuid())
   email     String   @unique
   // PII columns are nullable so a deleted account can keep its row for
@@ -973,6 +974,7 @@ model PaymentQuote {
 }
 
 model Payment {
+  refundRequests PaymentRefundRequest[]
   id      String         @id @default(uuid())
   userId  String         @map("user_id")
   user    User           @relation("UserPayments", fields: [userId], references: [id])
@@ -1072,4 +1074,21 @@ model Receipt {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@map("receipts")
+}
+
+model PaymentRefundRequest {
+  id                  String    @id
+  paymentId           String    @map("payment_id")
+  payment             Payment   @relation(fields: [paymentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reason              String
+  status              String    @default("PENDING")
+  decidedBy           String?   @map("decided_by")
+  decisionMaker       User?     @relation(fields: [decidedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  decisionReason      String?   @map("decision_reason")
+  approvedAmountMinor BigInt?   @map("approved_amount_minor")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  decidedAt           DateTime? @map("decided_at")
+
+  @@index([paymentId, createdAt], map: "payment_refund_requests_payment_idx")
+  @@map("payment_refund_requests")
 }
