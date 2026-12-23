@@ -143,7 +143,7 @@ export class AdminQueuesService {
         }),
         this.prisma.user.count({ where }),
       ]);
-    } else if (queueType === 'reports') {
+    } else if (queueType === 'reports' && this.prisma.report) {
       const where: any = {
         status: 'PENDING',
         ...(query.assignee && { assigneeId: query.assignee }),
