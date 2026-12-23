@@ -47,6 +47,7 @@ import {
   PaymentWithRelations,
   QuoteView,
 } from './dto/payment-response.dto';
+import { EscrowStateMachine } from '../escrow/escrow-state-machine';
 
 const QUOTE_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_FEE_RATE_BPS = 250;
@@ -65,6 +66,9 @@ interface PaymentCursor {
 
 @Injectable()
 export class PaymentsService {
+  /** Stateless; every escrow status change goes through it. */
+  private readonly escrowStates = new EscrowStateMachine();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
@@ -804,20 +808,33 @@ export class PaymentsService {
     if (!escrow) {
       throw new NotFoundException('Linked escrow not found');
     }
+    const payload = {
+      paymentId: payment.id,
+      amountMinor: payment.amountMinor.toString(),
+      currency: payment.currency,
+    };
     if (escrow.status === EscrowStatus.CREATED) {
-      await tx.escrow.update({
-        where: { id: escrow.id },
-        data: {
-          status: EscrowStatus.FUNDED,
-          fundingTxHash: txHash ?? null,
-        },
+      // The state machine applies CREATED → FUNDED only if the escrow is
+      // still CREATED, and records ESCROW_FUNDED with it.
+      await this.escrowStates.transition(tx, {
+        escrowId: escrow.id,
+        from: EscrowStatus.CREATED,
+        to: EscrowStatus.FUNDED,
+        data: { fundingTxHash: txHash ?? null },
+        actorId,
+        txHash,
+        payload,
       });
-    } else if (escrow.status !== EscrowStatus.FUNDED) {
+      return;
+    }
+    if (escrow.status !== EscrowStatus.FUNDED) {
       throw new ConflictException(
         `Escrow is ${escrow.status} and cannot be funded`,
       );
     }
 
+    // A further payment into an escrow that is already funded: no status
+    // change, but the payment is still recorded against it.
     await tx.eventLog.create({
       data: {
         entityType: EventEntityType.ESCROW,
@@ -825,11 +842,7 @@ export class PaymentsService {
         eventType: EventType.ESCROW_FUNDED,
         actorId,
         txHash: txHash ?? null,
-        payload: {
-          paymentId: payment.id,
-          amountMinor: payment.amountMinor.toString(),
-          currency: payment.currency,
-        },
+        payload,
       },
     });
   }

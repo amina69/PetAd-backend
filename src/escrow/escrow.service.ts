@@ -14,6 +14,10 @@ import { PetStatus } from '../common/enums/pet-status.enum';
 import { FeeCalculationService } from '../payments/fees/fee-calculation.service';
 import { FeeScheduleService } from '../payments/fees/fee-schedule.service';
 import { PaymentLedgerService } from '../payments/ledger/payment-ledger.service';
+import {
+  EscrowInvalidTransitionException,
+  EscrowStateMachine,
+} from './escrow-state-machine';
 
 @Injectable()
 export class EscrowService {
@@ -25,6 +29,7 @@ export class EscrowService {
     private readonly feeCalculation: FeeCalculationService,
     private readonly feeSchedules: FeeScheduleService,
     private readonly ledger: PaymentLedgerService,
+    private readonly stateMachine: EscrowStateMachine,
   ) {}
 
   async createEscrow(amount: number, tx?: Prisma.TransactionClient) {
@@ -61,19 +66,12 @@ export class EscrowService {
         throw new NotFoundException('Escrow not found');
       }
 
-      // 1. Update Escrow Status
-      const updatedEscrow = await tx.escrow.update({
-        where: { id: escrowId },
-        data: {
-          status: EscrowStatus.RELEASED,
-          releaseTxHash: txHash,
-        },
-      });
-
-      await this.events.logEvent({
-        entityType: EventEntityType.ESCROW,
-        entityId: escrowId,
-        eventType: EventType.ESCROW_RELEASED,
+      // 1. Update Escrow Status (guarded, and evented, by the state machine)
+      const updatedEscrow = await this.stateMachine.transition(tx, {
+        escrowId,
+        from: escrow.status,
+        to: EscrowStatus.RELEASED,
+        data: { releaseTxHash: txHash },
         txHash,
         payload: { amount: Number(escrow.amount) },
       });
@@ -140,62 +138,126 @@ export class EscrowService {
     });
   }
 
-  async openDispute(escrowId: string, reason?: string) {
-    const escrow = await this.prisma.escrow.findUnique({
-      where: { id: escrowId },
-      include: { adoption: true },
-    });
-
-    if (!escrow) {
-      throw new NotFoundException('Escrow not found');
-    }
-
-    const updated = await this.prisma.escrow.update({
-      where: { id: escrowId },
-      data: { status: EscrowStatus.DISPUTED },
-    });
-
-    await this.events.logEvent({
-      entityType: EventEntityType.ESCROW,
-      entityId: escrowId,
-      eventType: 'DISPUTE_OPENED' as EventType,
-      payload: {
+  /**
+   * Records that the escrow's deposit arrived: CREATED → FUNDED.
+   */
+  async markFunded(escrowId: string, txHash?: string, actorId?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const escrow = await tx.escrow.findUnique({ where: { id: escrowId } });
+      if (!escrow) {
+        throw new NotFoundException('Escrow not found');
+      }
+      return this.stateMachine.transition(tx, {
         escrowId,
-        adoptionId: escrow.adoption?.id ?? null,
-        reason: reason ?? null,
-      },
+        from: escrow.status,
+        to: EscrowStatus.FUNDED,
+        data: { fundingTxHash: txHash ?? null },
+        txHash,
+        actorId,
+        payload: { amount: Number(escrow.amount) },
+      });
     });
+  }
 
-    return updated;
+  async openDispute(escrowId: string, reason?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const escrow = await tx.escrow.findUnique({
+        where: { id: escrowId },
+        include: { adoption: true },
+      });
+
+      if (!escrow) {
+        throw new NotFoundException('Escrow not found');
+      }
+
+      // FUNDED → DISPUTED records DISPUTE_OPENED.
+      return this.stateMachine.transition(tx, {
+        escrowId,
+        from: escrow.status,
+        to: EscrowStatus.DISPUTED,
+        payload: {
+          adoptionId: escrow.adoption?.id ?? null,
+          reason: reason ?? null,
+        },
+      });
+    });
   }
 
   async resolveDispute(escrowId: string, resolution: 'RELEASED' | 'REFUNDED') {
+    return this.prisma.$transaction(async (tx) => {
+      const escrow = await tx.escrow.findUnique({
+        where: { id: escrowId },
+        include: { adoption: true },
+      });
+
+      if (!escrow) {
+        throw new NotFoundException('Escrow not found');
+      }
+      if (escrow.status !== EscrowStatus.DISPUTED) {
+        // Only a disputed escrow can be resolved; a FUNDED one would
+        // otherwise pass as an ordinary release or refund.
+        throw new EscrowInvalidTransitionException(
+          escrow.status,
+          EscrowStatus[resolution],
+          `Only a DISPUTED escrow can be resolved; this one is ${escrow.status}`,
+        );
+      }
+
+      // DISPUTED → RELEASED | REFUNDED records ESCROW_RELEASED or
+      // ESCROW_REFUNDED, which is what event replay reads.
+      const updated = await this.stateMachine.transition(tx, {
+        escrowId,
+        from: escrow.status,
+        to: EscrowStatus[resolution],
+        payload: {
+          adoptionId: escrow.adoption?.id ?? null,
+          resolution,
+          resolvedDispute: true,
+        },
+      });
+
+      // The dispute's own outcome, which dispute analytics count.
+      await tx.eventLog.create({
+        data: {
+          entityType: EventEntityType.ESCROW,
+          entityId: escrowId,
+          eventType: EventType.DISPUTE_RESOLVED,
+          payload: {
+            escrowId,
+            adoptionId: escrow.adoption?.id ?? null,
+            resolution,
+          },
+        },
+      });
+
+      return updated;
+    });
+  }
+
+  /**
+   * Settles an escrow that may never have been funded, such as an optional
+   * custody deposit nobody paid. An unfunded escrow holds nothing, so there
+   * is nothing to release or refund: it is left as it is and null is
+   * returned. Any other status goes through the state machine as usual.
+   */
+  async settleIfFunded(
+    escrowId: string,
+    outcome: 'RELEASED' | 'REFUNDED',
+    txHash?: string,
+  ) {
     const escrow = await this.prisma.escrow.findUnique({
       where: { id: escrowId },
-      include: { adoption: true },
+      select: { status: true },
     });
-
     if (!escrow) {
       throw new NotFoundException('Escrow not found');
     }
-
-    const updated = await this.prisma.escrow.update({
-      where: { id: escrowId },
-      data: { status: EscrowStatus[resolution] },
-    });
-
-    await this.events.logEvent({
-      entityType: EventEntityType.ESCROW,
-      entityId: escrowId,
-      eventType: 'DISPUTE_RESOLVED' as EventType,
-      payload: {
-        escrowId,
-        adoptionId: escrow.adoption?.id ?? null,
-        resolution,
-      },
-    });
-
-    return updated;
+    if (escrow.status === EscrowStatus.CREATED) {
+      return null;
+    }
+    return outcome === 'RELEASED'
+      ? this.releaseEscrow(escrowId, txHash)
+      : this.refundEscrow(escrowId, txHash);
   }
 
   async refundEscrow(escrowId: string, txHash?: string) {
@@ -208,18 +270,11 @@ export class EscrowService {
         throw new NotFoundException('Escrow not found');
       }
 
-      const updatedEscrow = await tx.escrow.update({
-        where: { id: escrowId },
-        data: {
-          status: EscrowStatus.REFUNDED,
-          refundTxHash: txHash,
-        },
-      });
-
-      await this.events.logEvent({
-        entityType: EventEntityType.ESCROW,
-        entityId: escrowId,
-        eventType: EventType.ESCROW_REFUNDED,
+      const updatedEscrow = await this.stateMachine.transition(tx, {
+        escrowId,
+        from: escrow.status,
+        to: EscrowStatus.REFUNDED,
+        data: { refundTxHash: txHash },
         txHash,
         payload: { amount: Number(escrow.amount) },
       });
