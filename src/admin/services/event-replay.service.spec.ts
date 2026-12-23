@@ -395,6 +395,38 @@ describe('EventReplayService', () => {
   });
 
   describe('user trust score reducer — DB baseline is the starting point', () => {
+    it('reports trustScore drift on a live replay but never writes the cached score', async () => {
+      prisma.eventLog.findFirst.mockResolvedValue({
+        entityType: EventEntityType.USER,
+        entityId: 'u-live',
+      });
+      prisma.eventLog.findMany.mockResolvedValue([
+        {
+          id: 'ev-1',
+          eventType: EventType.TRUST_SCORE_UPDATED,
+          payload: { trustScore: 75 } as Prisma.JsonValue,
+          createdAt: new Date('2026-03-01'),
+        },
+      ]);
+      prisma.user.findUnique.mockResolvedValue({ trustScore: 50 });
+
+      const result = await service.replayAggregate({
+        aggregateId: 'u-live',
+        dryRun: false,
+        actorId: 'admin-u',
+      });
+
+      // User.trustScore belongs to the trust projection; replay only reports.
+      expect(result.discrepancies).toContain(
+        'trustScore: replayed=75, current=50',
+      );
+      expect(result.appliedToDb).toBe(false);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(loggingService.log).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'ADMIN_REPLAY_READONLY' }),
+      );
+    });
+
     it('absolute event overrides current trustScore', async () => {
       prisma.eventLog.findFirst.mockResolvedValue({
         entityType: EventEntityType.USER,

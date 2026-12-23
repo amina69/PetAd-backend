@@ -22,6 +22,34 @@ No clock, random value, database state, or request data is read inside the funct
 | Explainability      | The result contains the algorithm version and a sorted factor breakdown with machine keys, human labels, event counts, and numeric contributions. Contributions always sum to the returned score. |
 | Versioning          | `algorithmVersion` is stored with every `TrustScore` snapshot and with every public proof bundle.                                                                                                 |
 
+## Data model (BE-141)
+
+| Table                 | Role                                                                                                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trust_event_sources` | One row per consumed domain event (`event_logs.id`). Its primary key makes redelivery a no-op.                                                                                                 |
+| `trust_events`        | Append-only. One row per (source event, subject, kind) with the kind, weight and `occurred_at`. `source_event_id` is required, so every trust event points at the domain event that caused it. |
+| `trust_score_history` | Append-only. One row each time a user's computed score or algorithm version changes: `score`, `band`, `algorithm_version`, `event_count`, `computed_at`.                                       |
+| `trust_scores`        | The per-user summary (latest score, band, factors and counters). It is rebuilt from `trust_events` and always matches the newest history row.                                                  |
+| `users.trustScore`    | A cached copy of `trust_scores.score` for cheap sorting and filtering.                                                                                                                         |
+
+The backlog item's vocabulary maps onto these columns as follows:
+`userId` → `subject_user_id`, `kind` → `type`, `at` → `occurred_at`; "dispute lost" is
+`DISPUTE_RESOLVED_AGAINST` and "review received" is one of
+`POSITIVE_REVIEW` / `NEUTRAL_REVIEW` / `NEGATIVE_REVIEW`. There is no late-return
+kind yet, because no domain event records a late custody return.
+
+Two rules keep the projection honest:
+
+- **Append-only.** A database trigger rejects every `UPDATE` on `trust_events` and
+  `trust_score_history`, and every `DELETE` that is not a foreign-key cascade.
+  Deleting a user (or purging a source event) still removes its rows.
+- **Single writer.** Only `TrustScoreService` writes `users.trustScore`.
+  `src/trust/trust-score-writers.spec.ts` parses every source file and fails if
+  any other code puts `trustScore` in Prisma write data or raw SQL. Custody returns
+  and violations, for example, change trust only through their `CUSTODY_RETURNED` /
+  `CUSTODY_VIOLATION` events, and an admin event replay of a `USER` aggregate only
+  reports drift (repair it with `POST /api/v1/admin/trust/recompute`).
+
 ## Configuration
 
 Weights and tuning values come from `trust.scoring` in the application

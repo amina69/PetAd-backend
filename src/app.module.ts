@@ -6,6 +6,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { PetsModule } from './pets/pets.module';
+import { UsersModule } from './users/users.module';
 import { AdoptionModule } from './adoption/adoption.module';
 import { CustodyModule } from './custody/custody.module';
 import { EscrowModule } from './escrow/escrow.module';
@@ -59,6 +60,8 @@ import { MetricsModule } from './metrics/metrics.module';
     PetsModule,
     AdoptionModule,
     CustodyModule,
+    // Imported directly: it used to be reachable only through CustodyModule.
+    UsersModule,
     EscrowModule,
     EventsModule,
     StellarModule,

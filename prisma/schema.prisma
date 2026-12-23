@@ -280,6 +280,9 @@ model User {
   suspendedAt      DateTime?  @map("suspended_at")
   suspensionReason String?    @map("suspension_reason")
 
+  // Cached projection of the latest TrustScore snapshot. Only
+  // TrustScoreService may write it; src/trust/trust-score-writers.spec.ts
+  // fails the test run if any other file does.
   trustScore Float @default(50)
 
   // Profile fields editable through PATCH /users/:id
@@ -321,11 +324,12 @@ model User {
   paymentQuotes PaymentQuote[] @relation("UserPaymentQuotes")
 
   trustScoreSnapshot TrustScore?
-  trustEvents        TrustEvent[]     @relation("TrustEventSubjects")
-  reviewsWritten     Review[]         @relation("ReviewsWritten")
-  reviewsReceived    Review[]         @relation("ReviewsReceived")
-  reviewResponses    ReviewResponse[] @relation("ReviewResponses")
-  reviewReports      ReviewReport[]   @relation("ReviewReports")
+  trustScoreHistory  TrustScoreHistory[] @relation("TrustScoreHistory")
+  trustEvents        TrustEvent[]        @relation("TrustEventSubjects")
+  reviewsWritten     Review[]            @relation("ReviewsWritten")
+  reviewsReceived    Review[]            @relation("ReviewsReceived")
+  reviewResponses    ReviewResponse[]    @relation("ReviewResponses")
+  reviewReports      ReviewReport[]      @relation("ReviewReports")
 
   @@index([status])
   @@index([createdAt])
@@ -834,6 +838,11 @@ model TrustEventSource {
   @@map("trust_event_sources")
 }
 
+// Trust events are append-only (enforced by a database trigger) and every row
+// references the EventLog entry that caused it through TrustEventSource.
+// Mapping to the trust backlog's vocabulary: subjectUserId = userId,
+// type = kind, occurredAt = at, DISPUTE_RESOLVED_AGAINST = "dispute lost",
+// POSITIVE/NEUTRAL/NEGATIVE_REVIEW = "review received".
 model TrustEvent {
   id            String           @id @default(uuid())
   sourceEventId String           @map("source_event_id")
@@ -875,6 +884,26 @@ model TrustScore {
   @@index([score])
   @@index([algorithmVersion])
   @@map("trust_scores")
+}
+
+// One row per change of a user's computed trust score. Rows are append-only
+// (enforced by a database trigger). The newest row is the value TrustScore
+// and User.trustScore cache; older rows show how the score moved over time.
+model TrustScoreHistory {
+  id     String @id @default(uuid())
+  userId String @map("user_id")
+  user   User   @relation("TrustScoreHistory", fields: [userId], references: [id], onDelete: Cascade)
+
+  score            Float
+  band             String
+  algorithmVersion String   @map("algorithm_version")
+  eventCount       Int      @default(0) @map("event_count")
+  computedAt       DateTime @map("computed_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, computedAt])
+  @@map("trust_score_history")
 }
 
 model Review {
