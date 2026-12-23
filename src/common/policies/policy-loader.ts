@@ -90,7 +90,8 @@ export function loadDocumentForActor(
   actor: PolicyActor,
   documentId: string,
 ): Promise<DocumentPolicyResource> {
-  const where: Prisma.DocumentWhereInput = { id: documentId };
+  // Soft-deleted documents (BE-112) are invisible to every policy check.
+  const where: Prisma.DocumentWhereInput = { id: documentId, deletedAt: null };
 
   if (!isAdmin(actor)) {
     where.OR = [

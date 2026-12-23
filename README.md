@@ -709,6 +709,22 @@ Verifying a `USER` applicant gives the account the `SHELTER` role, emits
 | `PATCH` | `/adoption/:id/approve` | Approve adoption (admin) | ✅ (Admin) |
 | `POST` | `/adoption/:id/complete` | Complete adoption | ✅ (Admin) |
 
+#### Documents
+
+Document responses never include the storage URL. To fetch a file, ask for a
+signed link: it is bound to one document and one requester, expires after
+`DOCUMENT_DOWNLOAD_URL_TTL_SECONDS` (60-300 s, default 120), is minted fresh on
+every request, and access is checked again when it is used. An expired link
+returns `410 DOCUMENT_LINK_EXPIRED`.
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `GET` | `/documents?entityType=ADOPTION&entityId=<id>` | Documents attached to an adoption | ✅ (Parties/Admin) |
+| `GET` | `/documents/:id` | Document metadata | ✅ (Uploader/Parties/Admin) |
+| `GET` | `/documents/:id/download-url` | New short-lived signed download link | ✅ (Uploader/Parties/Admin) |
+| `GET` | `/documents/download/:token` | Download through a signed link | ❌ (signed link) |
+| `DELETE` | `/documents/:id` | Soft delete; `409 DOCUMENT_UNDER_REVIEW` / `409 DOCUMENT_UNDER_DISPUTE` while the adoption is in review or disputed | ✅ (Uploader/Admin) |
+
 #### Custody
 
 | Method | Endpoint | Description | Auth Required |

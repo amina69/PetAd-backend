@@ -56,6 +56,8 @@ export function disputeReducer(
     case EventType.SHELTER_APPLIED:
     case EventType.SHELTER_VERIFIED:
     case EventType.SHELTER_REJECTED:
+    case EventType.DOCUMENT_REJECTED:
+    case EventType.DOCUMENT_DELETED:
       return state;
     default: {
       const _exhaustiveCheck: never = event.eventType;

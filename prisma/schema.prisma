@@ -136,6 +136,8 @@ enum EventType {
   SHELTER_APPLIED
   SHELTER_VERIFIED
   SHELTER_REJECTED
+  DOCUMENT_REJECTED
+  DOCUMENT_DELETED
 }
 
 enum TrustEventType {
@@ -722,10 +724,16 @@ model Document {
   verifiedById       String?
   verificationReason String?
 
+  // Soft delete (BE-112): the row and the stored file are kept for audit,
+  // but every API read treats a deleted document as missing.
+  deletedAt   DateTime?
+  deletedById String?
+
   uploadedBy User     @relation(fields: [uploadedById], references: [id])
   adoption   Adoption @relation(fields: [adoptionId], references: [id])
 
   @@index([verificationStatus])
+  @@index([adoptionId, deletedAt])
   @@map("documents")
 }
 

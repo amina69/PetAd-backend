@@ -101,6 +101,36 @@ export class CloudinaryService {
     return result.result === 'ok' || result.result === 'not found';
   }
 
+  /**
+   * Fetch a stored document's bytes server-side, so its permanent delivery
+   * URL never has to reach a client. Only Cloudinary HTTPS URLs are fetched.
+   */
+  async downloadDocument(fileUrl: string): Promise<Buffer> {
+    let url: URL;
+    try {
+      url = new URL(fileUrl);
+    } catch {
+      throw new Error('Stored document URL is invalid');
+    }
+    if (
+      url.protocol !== 'https:' ||
+      !(
+        url.hostname === 'cloudinary.com' ||
+        url.hostname.endsWith('.cloudinary.com')
+      )
+    ) {
+      throw new Error('Stored document URL is not a Cloudinary asset');
+    }
+
+    const response = await fetch(url, { redirect: 'error' });
+    if (!response.ok) {
+      throw new Error(
+        `Cloudinary document download failed (${response.status})`,
+      );
+    }
+    return Buffer.from(await response.arrayBuffer());
+  }
+
   async uploadDocument(
     buffer: Buffer,
     folder = 'documents',

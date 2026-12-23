@@ -61,7 +61,7 @@ describe('AdminStatsService', () => {
       where: { status: 'DISPUTED' },
     });
     expect(prisma.document.count).toHaveBeenCalledWith({
-      where: { verificationStatus: 'PENDING' },
+      where: { verificationStatus: 'PENDING', deletedAt: null },
     });
     expect(prisma.user.count).toHaveBeenCalledWith({
       where: {
