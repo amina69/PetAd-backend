@@ -38,6 +38,8 @@ export class NotificationWorker implements OnModuleInit, OnModuleDestroy {
         connection,
         prefix: getQueuePrefix(this.configService),
         concurrency,
+        stalledInterval: 30_000,
+        maxStalledCount: 1,
       },
     );
   }

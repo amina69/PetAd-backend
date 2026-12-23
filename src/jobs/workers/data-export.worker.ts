@@ -42,6 +42,8 @@ export class DataExportWorker implements OnModuleInit, OnModuleDestroy {
           connection,
           prefix: getQueuePrefix(this.configService),
           concurrency,
+          stalledInterval: 60_000,
+          maxStalledCount: 1,
         },
       );
       this.logger.log(
