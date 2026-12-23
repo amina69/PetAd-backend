@@ -126,6 +126,11 @@ const TIMEOUT: StellarErrorRule = {
   message:
     'The Stellar network did not answer in time. The transaction may still succeed; it will be checked and retried.',
 };
+const ACCOUNT_NOT_FOUND: StellarErrorRule = {
+  code: 'STELLAR_ACCOUNT_NOT_FOUND',
+  retryable: false,
+  message: 'The Stellar account does not exist.',
+};
 const RATE_LIMITED: StellarErrorRule = {
   code: 'STELLAR_RATE_LIMITED',
   retryable: true,
@@ -240,6 +245,12 @@ function ruleFor(error: unknown): {
 
   if (problem?.type?.endsWith('/timeout') || status === 504) {
     return { rule: TIMEOUT, resultCode: 'timeout' };
+  }
+  if (status === 404 || problem?.type?.endsWith('/not_found')) {
+    // The gateway turns a missing account or transaction it looked up into
+    // null; a 404 that still surfaces is the paying account, loaded to build
+    // a transaction.
+    return { rule: ACCOUNT_NOT_FOUND, resultCode: 'not_found' };
   }
   if (status === 429 || problem?.type?.endsWith('/rate_limit_exceeded')) {
     return { rule: RATE_LIMITED, resultCode: 'rate_limit_exceeded' };

@@ -144,6 +144,13 @@ describe('mapStellarError', () => {
       resultCode: 'ETIMEDOUT',
     },
     {
+      name: 'Horizon 404 (the paying account does not exist)',
+      error: httpFailure(404, 'https://stellar.org/horizon-errors/not_found'),
+      code: 'STELLAR_ACCOUNT_NOT_FOUND',
+      retryable: false,
+      resultCode: 'not_found',
+    },
+    {
       name: 'HTTP 429',
       error: httpFailure(429),
       code: 'STELLAR_RATE_LIMITED',
