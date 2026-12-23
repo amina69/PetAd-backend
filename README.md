@@ -677,9 +677,27 @@ Authorization: Bearer <your-jwt-token>
 |--------|----------|-------------|---------------|
 | `GET` | `/pets` | List all available pets | ❌ |
 | `GET` | `/pets/:id` | Get pet details | ❌ |
-| `POST` | `/pets` | Create new pet listing | ✅ (Shelter/Admin) |
-| `PATCH` | `/pets/:id` | Update pet details | ✅ (Shelter/Admin) |
+| `POST` | `/pets` | Create new pet listing | ✅ (Verified shelter/Admin) |
+| `PATCH` | `/pets/:id` | Update pet details | ✅ (Verified shelter/Admin) |
 | `DELETE` | `/pets/:id` | Remove pet listing | ✅ (Admin) |
+
+Pet responses carry `verifiedShelter: true` when the owner is a verified shelter.
+
+#### Shelters
+
+A shelter applies with its organisation details and an admin verifies it.
+Until then `POST /pets` and `PATCH /pets/:id` return `403 SHELTER_NOT_VERIFIED`.
+Verifying a `USER` applicant gives the account the `SHELTER` role, emits
+`SHELTER_VERIFIED` and emails the applicant; the public profile then shows the
+`VERIFIED_SHELTER` badge.
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `POST` | `/shelters/apply` | Apply (or reapply after a rejection) | ✅ (User/Shelter) |
+| `GET` | `/shelters/me` | My application and its status | ✅ (User/Shelter) |
+| `GET` | `/shelters?status=PENDING` | Review queue, oldest first | ✅ (Admin) |
+| `PATCH` | `/shelters/:id/verify` | Verify a pending application | ✅ (Admin) |
+| `PATCH` | `/shelters/:id/reject` | Reject with `{ "reason": "..." }` | ✅ (Admin) |
 
 #### Adoption
 
@@ -690,6 +708,22 @@ Authorization: Bearer <your-jwt-token>
 | `GET` | `/adoption/requests/:id` | Get adoption details | ✅ |
 | `PATCH` | `/adoption/:id/approve` | Approve adoption (admin) | ✅ (Admin) |
 | `POST` | `/adoption/:id/complete` | Complete adoption | ✅ (Admin) |
+
+#### Documents
+
+Document responses never include the storage URL. To fetch a file, ask for a
+signed link: it is bound to one document and one requester, expires after
+`DOCUMENT_DOWNLOAD_URL_TTL_SECONDS` (60-300 s, default 120), is minted fresh on
+every request, and access is checked again when it is used. An expired link
+returns `410 DOCUMENT_LINK_EXPIRED`.
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `GET` | `/documents?entityType=ADOPTION&entityId=<id>` | Documents attached to an adoption | ✅ (Parties/Admin) |
+| `GET` | `/documents/:id` | Document metadata | ✅ (Uploader/Parties/Admin) |
+| `GET` | `/documents/:id/download-url` | New short-lived signed download link | ✅ (Uploader/Parties/Admin) |
+| `GET` | `/documents/download/:token` | Download through a signed link | ❌ (signed link) |
+| `DELETE` | `/documents/:id` | Soft delete; `409 DOCUMENT_UNDER_REVIEW` / `409 DOCUMENT_UNDER_DISPUTE` while the adoption is in review or disputed | ✅ (Uploader/Admin) |
 
 #### Custody
 

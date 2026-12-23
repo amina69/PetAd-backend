@@ -108,6 +108,23 @@ export class TrustScoreService {
         },
       });
 
+      // A forced recompute that lands on the same score is not a change, so it
+      // does not add a history row.
+      if (this.hasDrift(current, prepared.result)) {
+        await tx.trustScoreHistory.create({
+          data: {
+            userId,
+            score: prepared.result.score,
+            band: prepared.result.band,
+            algorithmVersion: prepared.result.version,
+            eventCount: prepared.result.eventCount,
+            computedAt: asOf,
+          },
+        });
+      }
+
+      // This is the only place User.trustScore is written: it caches the
+      // snapshot above (see src/trust/trust-score-writers.spec.ts).
       await tx.user.update({
         where: { id: userId },
         data: { trustScore: prepared.result.score },

@@ -1,6 +1,6 @@
 import { TrustProofService } from './trust-proof.service';
 import { hashEvent } from './trust-proof.crypto';
-import { VerifyProofDto } from './dto/trust.dto';
+import { TrustProofDto } from './dto/trust.dto';
 
 describe('TrustProofService', () => {
   const storedEvent = {
@@ -42,7 +42,7 @@ describe('TrustProofService', () => {
     const bundle = await service.buildBundle(snapshot, [
       { sourceEventId: 'event-1' },
     ]);
-    const dto: VerifyProofDto = {
+    const dto: TrustProofDto = {
       version: bundle.version,
       userId: bundle.userId,
       algorithmVersion: bundle.algorithmVersion,

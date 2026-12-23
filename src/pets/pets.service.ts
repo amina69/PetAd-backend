@@ -18,6 +18,7 @@ import {
   AdoptionStatus,
   CustodyStatus,
   EventEntityType,
+  ShelterVerificationStatus,
   UserStatus,
 } from '@prisma/client';
 import { UserRole } from '../common/enums';
@@ -63,9 +64,10 @@ export class PetsService {
     }
 
     const computedStatus = await this.availabilityService.resolve(petId);
+    const [withBadge] = await this.withShelterBadge([pet]);
 
     return {
-      ...pet,
+      ...withBadge,
       computedStatus,
       isAvailable: computedStatus === PetStatus.AVAILABLE,
     };
@@ -174,7 +176,7 @@ export class PetsService {
 
     // Resolve computed status for each pet
     const data = await Promise.all(
-      pets.map(async (pet) => {
+      (await this.withShelterBadge(pets)).map(async (pet) => {
         const computedStatus = await this.availabilityService.resolve(pet.id);
         return {
           ...pet,
@@ -279,7 +281,7 @@ export class PetsService {
       .filter((pet): pet is NonNullable<typeof pet> => pet !== undefined);
 
     const data = await Promise.all(
-      orderedPets.map(async (pet) => {
+      (await this.withShelterBadge(orderedPets)).map(async (pet) => {
         const computedStatus = await this.availabilityService.resolve(pet.id);
         return {
           ...pet,
@@ -293,6 +295,38 @@ export class PetsService {
     const meta = new PaginationMetaDto(page, limit, total);
 
     return new PaginatedResponseDto(data, meta);
+  }
+
+  /**
+   * Adds `verifiedShelter`: true when the listing's owner is a shelter whose
+   * application an admin has verified (BE-025). One query per page.
+   */
+  private async withShelterBadge<T extends { currentOwnerId: string | null }>(
+    pets: T[],
+  ): Promise<Array<T & { verifiedShelter: boolean }>> {
+    const ownerIds = Array.from(
+      new Set(
+        pets
+          .map((pet) => pet.currentOwnerId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    const verified =
+      ownerIds.length === 0
+        ? []
+        : await this.prisma.shelterProfile.findMany({
+            where: {
+              userId: { in: ownerIds },
+              verificationStatus: ShelterVerificationStatus.VERIFIED,
+            },
+            select: { userId: true },
+          });
+    const verifiedIds = new Set(verified.map((row) => row.userId));
+    return pets.map((pet) => ({
+      ...pet,
+      verifiedShelter:
+        pet.currentOwnerId !== null && verifiedIds.has(pet.currentOwnerId),
+    }));
   }
 
   /**

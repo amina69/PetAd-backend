@@ -6,7 +6,12 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Prisma, UserRole, UserStatus } from '@prisma/client';
+import {
+  Prisma,
+  ShelterVerificationStatus,
+  UserRole,
+  UserStatus,
+} from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
@@ -86,6 +91,7 @@ export class UsersService {
         status: true,
         deletedAt: true,
         createdAt: true,
+        shelterProfile: { select: { verificationStatus: true } },
       },
     });
 
@@ -105,7 +111,13 @@ export class UsersService {
       [first, lastInitial].filter(Boolean).join(' ') || 'Anonymous';
 
     const verifiedBadges: string[] = [];
-    if (user.role === 'SHELTER') {
+    // The badge follows an admin-approved shelter application (BE-025), not
+    // the role alone: a SHELTER account that is still pending gets no badge.
+    if (
+      user.role === 'SHELTER' &&
+      user.shelterProfile?.verificationStatus ===
+        ShelterVerificationStatus.VERIFIED
+    ) {
       verifiedBadges.push('VERIFIED_SHELTER');
     }
     if (user.stellarPublicKey) {
@@ -263,6 +275,9 @@ export class UsersService {
           deletedAt: now,
         },
       });
+
+      // Organisation contact details go with the account.
+      await tx.shelterProfile.deleteMany({ where: { userId: id } });
 
       await this.scrubLogs(tx, id, user.email, anonymisedEmail);
     });
@@ -474,41 +489,6 @@ export class UsersService {
 
     const meta = new PaginationMetaDto(page, limit, total);
     return new PaginatedResponseDto(users, meta);
-  }
-
-  async updateTrustScore(userId: string, delta: number) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, trustScore: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    const newScore = Math.max(0, Math.min(100, user.trustScore + delta));
-
-    const updatedUser = await this.prisma.user.update({
-      where: { id: userId },
-      data: { trustScore: newScore },
-      select: {
-        id: true,
-        trustScore: true,
-      },
-    });
-
-    await this.eventsService.logEvent({
-      entityType: 'USER',
-      entityId: userId,
-      eventType: 'TRUST_SCORE_UPDATED',
-      payload: {
-        previousScore: user.trustScore,
-        newScore,
-        delta,
-      },
-    });
-
-    return updatedUser;
   }
 
   private assertOnlyUpdatableFields(dto: UpdateUserDto) {

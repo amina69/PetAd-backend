@@ -63,6 +63,8 @@ export interface RawEnvConfig {
   PAYMENTS_RECEIPT_DIR: string;
   PAYMENTS_RECEIPT_URL_TTL_SECONDS: number;
   PAYMENTS_RECEIPT_SIGNING_SECRET?: string;
+  DOCUMENT_DOWNLOAD_URL_TTL_SECONDS: number;
+  DOCUMENT_DOWNLOAD_SIGNING_SECRET?: string;
   METRICS_USERNAME?: string;
   METRICS_PASSWORD?: string;
 }
@@ -148,6 +150,10 @@ export interface AppConfig {
     receiptDir: RawEnvConfig['PAYMENTS_RECEIPT_DIR'];
     receiptUrlTtlSeconds: RawEnvConfig['PAYMENTS_RECEIPT_URL_TTL_SECONDS'];
     receiptSigningSecret?: RawEnvConfig['PAYMENTS_RECEIPT_SIGNING_SECRET'];
+  };
+  documents: {
+    downloadUrlTtlSeconds: RawEnvConfig['DOCUMENT_DOWNLOAD_URL_TTL_SECONDS'];
+    downloadSigningSecret?: RawEnvConfig['DOCUMENT_DOWNLOAD_SIGNING_SECRET'];
   };
   metrics: { username?: string; password?: string };
 }
@@ -276,6 +282,14 @@ export const envSchema = Joi.object<RawEnvConfig>({
     .max(86400)
     .default(300),
   PAYMENTS_RECEIPT_SIGNING_SECRET: Joi.string().min(32).optional(),
+
+  // Signed document download links live 60-300 s (BE-112).
+  DOCUMENT_DOWNLOAD_URL_TTL_SECONDS: Joi.number()
+    .integer()
+    .min(60)
+    .max(300)
+    .default(120),
+  DOCUMENT_DOWNLOAD_SIGNING_SECRET: Joi.string().min(32).optional(),
 
   METRICS_USERNAME: Joi.string().empty('').min(1).optional(),
   METRICS_PASSWORD: Joi.string().empty('').min(16).optional(),

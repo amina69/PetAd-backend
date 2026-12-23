@@ -32,12 +32,15 @@ export interface ReplayAggregateOptions {
 }
 
 /**
- * Aggregate types whose reducer is read-only — live apply is never
- * meaningful because there's no persistent field to mutate.
- * (Currently PET_REGISTERED only confirms pet existence.)
+ * Aggregate types whose replay is diagnostic only — live apply never writes.
+ * - PET: PET_REGISTERED only confirms pet existence; there is nothing to mutate.
+ * - USER: the only replayed field is `trustScore`, which is a cache owned by
+ *   the trust projection (TrustScoreService). Drift found here is repaired with
+ *   `POST /admin/trust/recompute`, never by writing the column directly.
  */
 const READ_ONLY_AGGREGATES: ReadonlySet<EventEntityType> = new Set([
   EventEntityType.PET,
+  EventEntityType.USER,
 ]);
 
 // ─── Reducers ────────────────────────────────────────────────────────────
@@ -409,16 +412,9 @@ export class EventReplayService {
         }
         return;
       }
-      case EventEntityType.USER: {
-        if (typeof state.trustScore === 'number') {
-          await tx.user.update({
-            where: { id: aggregateId },
-            data: { trustScore: state.trustScore },
-          });
-        }
-        return;
-      }
+      case EventEntityType.USER:
       case EventEntityType.PET: {
+        // Read-only aggregates (see READ_ONLY_AGGREGATES) never reach here.
         // PET_REGISTERED implies the pet exists; nothing to mutate.
         return;
       }

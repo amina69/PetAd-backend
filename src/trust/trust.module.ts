@@ -27,7 +27,6 @@ import { TrustProfileService } from './trust-profile.service';
 import { TrustRecomputeScheduler } from './trust-recompute.scheduler';
 import { TrustController } from './trust.controller';
 import { TrustAdminController } from './trust-admin.controller';
-import { VerificationController } from './verification.controller';
 
 @Module({
   imports: [PrismaModule, LoggingModule, EventsModule],
@@ -36,7 +35,6 @@ import { VerificationController } from './verification.controller';
     AntiAbuseTrustAdminController,
     TrustController,
     TrustAdminController,
-    VerificationController,
   ],
   providers: [
     AntiAbuseDetector,

@@ -317,11 +317,23 @@ describe('Pets geo search (E2E)', () => {
         firstName: 'Geo',
         lastName: 'Shelter',
       });
-      // Promote to SHELTER so POST /pets is allowed, then log in again so the
-      // fresh JWT carries the new role.
-      await prisma.user.update({
+      // Promote to a verified SHELTER so POST /pets is allowed, then log in
+      // again so the fresh JWT carries the new role.
+      const shelter = await prisma.user.update({
         where: { email },
         data: { role: 'SHELTER' },
+      });
+      // Only verified shelters may create listings (BE-025).
+      await prisma.shelterProfile.create({
+        data: {
+          userId: shelter.id,
+          orgName: 'Geo Shelter',
+          registrationNumber: `GEO-${Date.now()}`,
+          address: 'Alexanderplatz 1, Berlin',
+          phone: '+49301234567',
+          verificationStatus: 'VERIFIED',
+          verifiedAt: new Date(),
+        },
       });
       const login = await request(app.getHttpServer())
         .post('/auth/login')

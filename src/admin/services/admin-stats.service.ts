@@ -30,7 +30,10 @@ const SECTION_LOADERS = {
     prisma.escrow.count({ where: { status: EscrowStatus.DISPUTED } }),
   documentsAwaitingVerification: (prisma: PrismaService) =>
     prisma.document.count({
-      where: { verificationStatus: DocumentVerificationStatus.PENDING },
+      where: {
+        verificationStatus: DocumentVerificationStatus.PENDING,
+        deletedAt: null,
+      },
     }),
   newUsers: (prisma: PrismaService, since: Date) =>
     prisma.user.count({

@@ -101,7 +101,8 @@ export class BulkActionsService {
           const document = await this.prisma.document.findUnique({
             where: { id },
           });
-          if (!document) {
+          // Soft-deleted documents (BE-112) count as missing.
+          if (!document || document.deletedAt) {
             throw new NotFoundException(`Document "${id}" not found`);
           }
           if (

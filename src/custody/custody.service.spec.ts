@@ -5,7 +5,6 @@ import { CustodyStateMachine } from './services/custody-state-machine.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
 import { EscrowService } from '../escrow/escrow.service';
-import { UsersService } from '../users/users.service';
 import { NotificationQueueService } from '../jobs/services/notification-queue.service';
 import { CreateCustodyDto } from './dto/create-custody.dto';
 import { PetAvailabilityService } from '../pets/services/pet-availability.service';
@@ -38,10 +37,6 @@ describe('CustodyService', () => {
     createEscrow: jest.fn(),
   };
 
-  const mockUsersService = {
-    updateTrustScore: jest.fn(),
-  };
-
   const mockNotificationQueueService = {
     addJob: jest.fn(),
   };
@@ -66,10 +61,6 @@ describe('CustodyService', () => {
         {
           provide: EscrowService,
           useValue: mockEscrowService,
-        },
-        {
-          provide: UsersService,
-          useValue: mockUsersService,
         },
         {
           provide: NotificationQueueService,
@@ -828,7 +819,7 @@ describe('CustodyService', () => {
       );
     });
 
-    it('should update trust score on successful custody return', async () => {
+    it('leaves the trust score to the trust projection on custody return', async () => {
       const mockCustody = {
         id: custodyId,
         status: 'ACTIVE',
@@ -854,11 +845,16 @@ describe('CustodyService', () => {
         return callback(mockTx);
       });
 
+      // The transaction client has no `user` delegate, so any direct
+      // trust score write would throw here.
       await service.returnCustody(custodyId);
 
-      expect(mockUsersService.updateTrustScore).toHaveBeenCalledWith(
-        'user-123',
-        5,
+      expect(mockEventsService.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: 'CUSTODY_RETURNED',
+          entityId: custodyId,
+          actorId: 'user-123',
+        }),
       );
     });
 
@@ -993,7 +989,7 @@ describe('CustodyService', () => {
       );
     });
 
-    it('should update trust score with penalty on violation', async () => {
+    it('leaves the violation penalty to the trust projection', async () => {
       const mockCustody = {
         id: custodyId,
         status: 'ACTIVE',
@@ -1021,9 +1017,12 @@ describe('CustodyService', () => {
 
       await service.violationCustody(custodyId);
 
-      expect(mockUsersService.updateTrustScore).toHaveBeenCalledWith(
-        'user-123',
-        -15,
+      expect(mockEventsService.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: 'CUSTODY_VIOLATION',
+          entityId: custodyId,
+          actorId: 'user-123',
+        }),
       );
     });
 

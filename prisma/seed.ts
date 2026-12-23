@@ -239,6 +239,20 @@ async function main() {
     },
   });
 
+  // Shelters can only list pets once verified (BE-025).
+  await prisma.shelterProfile.create({
+    data: {
+      userId: shelter.id,
+      orgName: 'Happy Shelter',
+      registrationNumber: 'SEED-0001',
+      address: '1 Shelter Way, Lagos',
+      phone: '+2340000000000',
+      verificationStatus: 'VERIFIED',
+      verifiedAt: new Date(),
+      reviewedById: admin.id,
+    },
+  });
+
   const adopter = await prisma.user.create({
     data: {
       email: 'jane@petad.org',

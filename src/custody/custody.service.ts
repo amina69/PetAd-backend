@@ -7,7 +7,6 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
 import { EscrowService } from '../escrow/escrow.service';
-import { UsersService } from '../users/users.service';
 import { CustodyStateMachine } from './services/custody-state-machine.service';
 import { CreateCustodyDto } from './dto/create-custody.dto';
 import { CustodyResponseDto } from './dto/custody-response.dto';
@@ -22,7 +21,6 @@ export class CustodyService {
     private readonly prisma: PrismaService,
     private readonly eventsService: EventsService,
     private readonly escrowService: EscrowService,
-    private readonly usersService: UsersService,
     private readonly stateMachine: CustodyStateMachine,
     private readonly petAvailabilityService: PetAvailabilityService,
     @Optional()
@@ -234,8 +232,8 @@ export class CustodyService {
         await this.escrowService.releaseEscrow(custody.escrowId);
       }
 
-      // Update trust score on successful return
-      await this.usersService.updateTrustScore(custody.holderId, 5);
+      // The CUSTODY_RETURNED event above feeds the trust projection, which
+      // recomputes the holder's score; nothing writes the score directly.
 
       return updatedCustody as CustodyResponseDto;
     });
@@ -289,8 +287,8 @@ export class CustodyService {
         await this.escrowService.refundEscrow(custody.escrowId);
       }
 
-      // Update trust score on VIOLATION - significant penalty
-      await this.usersService.updateTrustScore(custody.holderId, -15);
+      // The CUSTODY_VIOLATION event above feeds the trust projection, which
+      // applies the violation weight to the holder's score.
 
       return updatedCustody as CustodyResponseDto;
     });

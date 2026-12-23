@@ -31,6 +31,7 @@
     },
     "/api/v1/pets": {
       "post": {
+        "description": "Shelters must be verified first (see POST /shelters/apply); unverified shelters get 403 SHELTER_NOT_VERIFIED.",
         "operationId": "PetsController_create",
         "parameters": [],
         "requestBody": {
@@ -46,6 +47,9 @@
         "responses": {
           "201": {
             "description": "Pet created successfully"
+          },
+          "403": {
+            "description": "SHELTER_NOT_VERIFIED: the shelter is not verified yet"
           }
         },
         "security": [
@@ -267,6 +271,7 @@
         ]
       },
       "patch": {
+        "description": "Unverified shelters get 403 SHELTER_NOT_VERIFIED, like on create.",
         "operationId": "PetsController_update",
         "parameters": [
           {
@@ -684,6 +689,53 @@
         ]
       }
     },
+    "/api/v1/documents": {
+      "get": {
+        "description": "Visible to the parties of the entity (e.g. adopter and owner of an adoption) and to admins. Deleted documents are omitted.",
+        "operationId": "DocumentsController_listDocuments",
+        "parameters": [
+          {
+            "name": "entityType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "ADOPTION",
+              "type": "string",
+              "enum": [
+                "ADOPTION"
+              ]
+            }
+          },
+          {
+            "name": "entityId",
+            "required": true,
+            "in": "query",
+            "description": "ID of the entity",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Documents, newest first"
+          },
+          "404": {
+            "description": "Entity not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List the documents attached to an entity",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
     "/api/v1/documents/admin": {
       "get": {
         "description": "Lists documents optionally filtered by status (e.g. PENDING).",
@@ -710,6 +762,46 @@
           }
         ],
         "summary": "Get documents queue (Admin only)",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/documents/download/{token}": {
+      "get": {
+        "description": "Use the URL returned by GET /documents/:id/download-url. The link is bound to one document and requester and expires after 60-300 seconds; access is checked again on every download.",
+        "operationId": "DocumentsController_downloadDocument",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "Signed download token",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The document file"
+          },
+          "401": {
+            "description": "DOCUMENT_LINK_INVALID"
+          },
+          "404": {
+            "description": "Document not found"
+          },
+          "410": {
+            "description": "DOCUMENT_LINK_EXPIRED"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Download a document through a signed link",
         "tags": [
           "Documents"
         ]
@@ -783,6 +875,40 @@
         ]
       }
     },
+    "/api/v1/documents/{id}/download-url": {
+      "get": {
+        "description": "Returns a new link on every call, valid for 60-300 seconds (DOCUMENT_DOWNLOAD_URL_TTL_SECONDS). Expired links return 410 and cannot be reused.",
+        "operationId": "DocumentsController_getDownloadUrl",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Document ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ url, expiresAt, expiresInSeconds }"
+          },
+          "404": {
+            "description": "Resource not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get a short-lived signed download URL",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
     "/api/v1/documents/{id}": {
       "get": {
         "description": "Readable by its uploader, the parties of the related adoption, or an admin.",
@@ -815,6 +941,41 @@
           }
         ],
         "summary": "Get a document",
+        "tags": [
+          "Documents"
+        ]
+      },
+      "delete": {
+        "description": "Allowed for the uploader or an admin. Refused with 409 DOCUMENT_UNDER_REVIEW while the adoption application is being reviewed, and 409 DOCUMENT_UNDER_DISPUTE while it has an open dispute.",
+        "operationId": "DocumentsController_deleteDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Document ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ id, deletedAt }"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "409": {
+            "description": "DOCUMENT_UNDER_REVIEW or DOCUMENT_UNDER_DISPUTE"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Delete a document (soft delete)",
         "tags": [
           "Documents"
         ]
@@ -1959,6 +2120,232 @@
         ]
       }
     },
+    "/api/v1/shelters/apply": {
+      "post": {
+        "description": "Submits the organisation details for admin review. A rejected application can be resubmitted; a pending or verified one cannot.",
+        "operationId": "SheltersController_apply",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyShelterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelterProfileDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SHELTER_APPLICATION_PENDING, SHELTER_ALREADY_VERIFIED or SHELTER_REGISTRATION_NUMBER_TAKEN"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Apply to become a verified shelter",
+        "tags": [
+          "Shelters"
+        ]
+      }
+    },
+    "/api/v1/shelters/me": {
+      "get": {
+        "operationId": "SheltersController_getMine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelterProfileDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No application for this account"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get the status of my shelter application",
+        "tags": [
+          "Shelters"
+        ]
+      }
+    },
+    "/api/v1/shelters": {
+      "get": {
+        "description": "Oldest first, optionally filtered by verification status.",
+        "operationId": "SheltersController_list",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "VERIFIED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated shelter applications"
+          },
+          "403": {
+            "description": "Admin role required"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List shelter applications (Admin only)",
+        "tags": [
+          "Shelters"
+        ]
+      }
+    },
+    "/api/v1/shelters/{id}/verify": {
+      "patch": {
+        "description": "Marks the shelter VERIFIED, gives the account the SHELTER role, emits SHELTER_VERIFIED and notifies the applicant.",
+        "operationId": "SheltersController_verify",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelterProfileDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Shelter application not found"
+          },
+          "409": {
+            "description": "SHELTER_APPLICATION_NOT_PENDING"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Verify a shelter application (Admin only)",
+        "tags": [
+          "Shelters"
+        ]
+      }
+    },
+    "/api/v1/shelters/{id}/reject": {
+      "patch": {
+        "description": "Marks the application REJECTED with a reason, emits SHELTER_REJECTED and notifies the applicant.",
+        "operationId": "SheltersController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectShelterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelterProfileDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Shelter application not found"
+          },
+          "409": {
+            "description": "SHELTER_APPLICATION_NOT_PENDING"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Reject a shelter application (Admin only)",
+        "tags": [
+          "Shelters"
+        ]
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "operationId": "AuthController_register",
@@ -2961,6 +3348,7 @@
     },
     "/api/v1/verify/proof": {
       "post": {
+        "description": "Unauthenticated and rate limited. Send an event inclusion proof (eventHash, path, txHash) to check it against the Merkle root anchored on Stellar, or a trust proof bundle from GET /users/:id/trust. Only hashes are accepted and returned; a body carrying any other field (such as an event payload) is rejected. Answers are cached briefly.",
         "operationId": "VerificationController_verify",
         "parameters": [],
         "requestBody": {
@@ -2975,10 +3363,16 @@
         },
         "responses": {
           "200": {
-            "description": "Proof verification result"
+            "description": "{ valid, reason?, anchoredAt, txHash, explorerUrl } — the last three are set only for a valid inclusion proof"
+          },
+          "400": {
+            "description": "Malformed or mixed proof"
+          },
+          "503": {
+            "description": "Stellar network unreachable or anchoring not configured"
           }
         },
-        "summary": "Verify a trust proof bundle without revealing payloads",
+        "summary": "Verify a proof without revealing payloads",
         "tags": [
           "Trust"
         ]
@@ -4699,6 +5093,115 @@
           "reason"
         ]
       },
+      "ApplyShelterDto": {
+        "type": "object",
+        "properties": {
+          "orgName": {
+            "type": "string",
+            "example": "Happy Paws Rescue",
+            "maxLength": 200
+          },
+          "registrationNumber": {
+            "type": "string",
+            "example": "RC-1234567",
+            "description": "Charity or business registration number. Each number can back one shelter.",
+            "maxLength": 64
+          },
+          "address": {
+            "type": "string",
+            "example": "12 Shelter Road, Lagos",
+            "maxLength": 500
+          },
+          "phone": {
+            "type": "string",
+            "example": "+2348012345678"
+          }
+        },
+        "required": [
+          "orgName",
+          "registrationNumber",
+          "address",
+          "phone"
+        ]
+      },
+      "ShelterProfileDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "registrationNumber": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "verificationStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "VERIFIED",
+              "REJECTED"
+            ]
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "rejectedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "rejectionReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "orgName",
+          "registrationNumber",
+          "address",
+          "phone",
+          "verificationStatus",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "RejectShelterDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why the application was rejected (shown to the applicant)",
+            "example": "The registration number does not match the organisation name",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "RegisterDto": {
         "type": "object",
         "properties": {
@@ -5013,6 +5516,28 @@
           }
         }
       },
+      "MerklePathStepDto": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "description": "Sibling hash (32-byte hex)",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "position": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right"
+            ],
+            "description": "Side the sibling sits on, relative to the node being proven"
+          }
+        },
+        "required": [
+          "hash",
+          "position"
+        ]
+      },
       "TrustProofEntryDto": {
         "type": "object",
         "properties": {
@@ -5035,47 +5560,72 @@
       "VerifyProofDto": {
         "type": "object",
         "properties": {
+          "eventHash": {
+            "type": "string",
+            "description": "Inclusion proof: SHA-256 hash of the event (32-byte hex). Its presence selects inclusion-proof verification.",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "path": {
+            "description": "Inclusion proof: sibling hashes from the leaf up to the root",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MerklePathStepDto"
+            }
+          },
+          "txHash": {
+            "type": "string",
+            "description": "Inclusion proof: hash of the Stellar transaction that anchored the batch",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "merkleRoot": {
+            "type": "string",
+            "description": "Inclusion proof: the batch root the proof claims; rejected if the path does not lead to it",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "batchId": {
+            "type": "string",
+            "description": "Inclusion proof: anchor batch id, to match only the `petad:v1:<batchId>` manage_data entry"
+          },
           "version": {
-            "type": "string"
+            "type": "string",
+            "description": "Trust bundle: proof format version"
           },
           "userId": {
-            "type": "string"
+            "type": "string",
+            "description": "Trust bundle: subject user id"
           },
           "algorithmVersion": {
-            "type": "string"
+            "type": "string",
+            "description": "Trust bundle: scoring algorithm version"
           },
           "score": {
-            "type": "number"
+            "type": "number",
+            "description": "Trust bundle: score (0-100)"
           },
           "eventIds": {
+            "description": "Trust bundle: event ids",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "proofs": {
+            "description": "Trust bundle: per-event hashes",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TrustProofEntryDto"
             }
           },
           "rootHash": {
-            "type": "string"
+            "type": "string",
+            "description": "Trust bundle: root hash (32-byte hex)"
           },
           "anchoredThrough": {
             "type": "object",
-            "nullable": true
+            "nullable": true,
+            "description": "Trust bundle: latest anchor batch"
           }
-        },
-        "required": [
-          "version",
-          "userId",
-          "algorithmVersion",
-          "score",
-          "eventIds",
-          "proofs",
-          "rootHash"
-        ]
+        }
       },
       "CreateReviewResponseDto": {
         "type": "object",
