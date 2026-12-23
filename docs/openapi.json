@@ -1288,6 +1288,118 @@
         ]
       }
     },
+    "/api/v1/escrow/{id}": {
+      "get": {
+        "description": "For the parties to the agreement (adopter and owner, or custodian and pet owner) and admins. Never includes the escrow secret, its ciphertext or signer configuration.",
+        "operationId": "EscrowController_getEscrow",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EscrowResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such escrow, or the caller is not a party to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Escrow detail with transaction links and event history",
+        "tags": [
+          "Escrow"
+        ]
+      }
+    },
+    "/api/v1/escrow/{id}/status": {
+      "get": {
+        "operationId": "EscrowController_getStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "required": false,
+            "in": "query",
+            "description": "Also report the escrow account as Horizon sees it (cached for 10 seconds)",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EscrowStatusResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such escrow, or the caller is not a party to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Escrow status, optionally checked against Horizon",
+        "tags": [
+          "Escrow"
+        ]
+      }
+    },
     "/api/v1/admin/fee-schedules": {
       "post": {
         "operationId": "FeeScheduleController_create",
@@ -4483,6 +4595,380 @@
           "pet"
         ]
       },
+      "EscrowAssetDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "XLM"
+          },
+          "issuer": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "Issuing account; null for XLM"
+          }
+        },
+        "required": [
+          "code",
+          "issuer"
+        ]
+      },
+      "EscrowAccountDto": {
+        "type": "object",
+        "properties": {
+          "publicKey": {
+            "type": "string",
+            "example": "GBGWKM3CD4IL47QN6X54N6Y33T3JDNVI6AIJ6CD5IM47HG3IG4O36XCU",
+            "description": "The escrow account address (public)"
+          },
+          "explorerUrl": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://stellar.expert/explorer/testnet/account/GBGWKM3CD4IL47QN6X54N6Y33T3JDNVI6AIJ6CD5IM47HG3IG4O36XCU",
+            "description": "Block explorer link; null when the address is not a Stellar account yet"
+          }
+        },
+        "required": [
+          "publicKey",
+          "explorerUrl"
+        ]
+      },
+      "EscrowTransactionDto": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "example": "b5f1c4…"
+          },
+          "explorerUrl": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://stellar.expert/explorer/testnet/tx/b5f1c4…",
+            "description": "Block explorer link; null when the hash is not a Stellar transaction hash"
+          }
+        },
+        "required": [
+          "hash",
+          "explorerUrl"
+        ]
+      },
+      "EscrowTransactionsDto": {
+        "type": "object",
+        "properties": {
+          "funding": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EscrowTransactionDto"
+              }
+            ]
+          },
+          "release": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EscrowTransactionDto"
+              }
+            ]
+          },
+          "refund": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EscrowTransactionDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "funding",
+          "release",
+          "refund"
+        ]
+      },
+      "EscrowAgreementDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "ADOPTION",
+              "CUSTODY"
+            ],
+            "example": "ADOPTION"
+          },
+          "id": {
+            "type": "string",
+            "example": "uuid"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ]
+      },
+      "EscrowEventDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "example": "ESCROW_FUNDED"
+          },
+          "txHash": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "explorerUrl": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "example": {
+              "fromStatus": "CREATED",
+              "toStatus": "FUNDED"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "txHash",
+          "explorerUrl",
+          "createdAt",
+          "payload"
+        ]
+      },
+      "EscrowResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "FUNDED",
+              "RELEASED",
+              "REFUNDED",
+              "DISPUTED"
+            ],
+            "example": "FUNDED"
+          },
+          "amount": {
+            "type": "string",
+            "example": "100.00",
+            "description": "Decimal string, never a float"
+          },
+          "asset": {
+            "$ref": "#/components/schemas/EscrowAssetDto"
+          },
+          "account": {
+            "$ref": "#/components/schemas/EscrowAccountDto"
+          },
+          "transactions": {
+            "$ref": "#/components/schemas/EscrowTransactionsDto"
+          },
+          "agreement": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EscrowAgreementDto"
+              }
+            ]
+          },
+          "network": {
+            "type": "string",
+            "enum": [
+              "testnet",
+              "mainnet",
+              "futurenet"
+            ],
+            "example": "testnet"
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "updatedAt": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "events": {
+            "description": "Read-only history, oldest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EscrowEventDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "amount",
+          "asset",
+          "account",
+          "transactions",
+          "agreement",
+          "network",
+          "createdAt",
+          "updatedAt",
+          "events"
+        ]
+      },
+      "ErrorDetailDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "example": "email"
+          },
+          "message": {
+            "type": "string",
+            "example": "email must be a valid email address"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ErrorResponseDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 400,
+            "description": "HTTP status code"
+          },
+          "code": {
+            "type": "string",
+            "example": "VALIDATION_ERROR",
+            "description": "Stable error code"
+          },
+          "message": {
+            "description": "Human-readable error message",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "details": {
+            "description": "Validation details, when applicable",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetailDto"
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000",
+            "description": "Request identifier echoed in the X-Request-Id header"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-10-22T00:00:00.000Z",
+            "description": "Timestamp of the response (ISO 8601)"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/v1/auth/register",
+            "description": "Request path"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "requestId",
+          "timestamp",
+          "path"
+        ]
+      },
+      "EscrowOnChainDto": {
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "accountExists": {
+            "type": "boolean",
+            "nullable": true,
+            "example": true,
+            "description": "Null when Horizon could not be reached"
+          },
+          "balance": {
+            "type": "string",
+            "nullable": true,
+            "example": "100.0000000",
+            "description": "The escrow account's balance of the escrow asset"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "Stable STELLAR_* code when the lookup failed"
+          }
+        },
+        "required": [
+          "checkedAt",
+          "accountExists",
+          "balance",
+          "error"
+        ]
+      },
+      "EscrowStatusResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "FUNDED",
+              "RELEASED",
+              "REFUNDED",
+              "DISPUTED"
+            ],
+            "example": "DISPUTED"
+          },
+          "updatedAt": {
+            "type": "string",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "onChain": {
+            "nullable": true,
+            "description": "Only with ?refresh=true: what Horizon reports for the escrow account, cached for 10 seconds",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EscrowOnChainDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "updatedAt",
+          "onChain"
+        ]
+      },
       "CreateFeeScheduleDto": {
         "type": "object",
         "properties": {}
@@ -5349,78 +5835,6 @@
             "maxLength": 500
           }
         }
-      },
-      "ErrorDetailDto": {
-        "type": "object",
-        "properties": {
-          "field": {
-            "type": "string",
-            "example": "email"
-          },
-          "message": {
-            "type": "string",
-            "example": "email must be a valid email address"
-          }
-        },
-        "required": [
-          "message"
-        ]
-      },
-      "ErrorResponseDto": {
-        "type": "object",
-        "properties": {
-          "statusCode": {
-            "type": "number",
-            "example": 400,
-            "description": "HTTP status code"
-          },
-          "code": {
-            "type": "string",
-            "example": "VALIDATION_ERROR",
-            "description": "Stable error code"
-          },
-          "message": {
-            "description": "Human-readable error message",
-            "oneOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "object"
-              }
-            ]
-          },
-          "details": {
-            "description": "Validation details, when applicable",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ErrorDetailDto"
-            }
-          },
-          "requestId": {
-            "type": "string",
-            "example": "550e8400-e29b-41d4-a716-446655440000",
-            "description": "Request identifier echoed in the X-Request-Id header"
-          },
-          "timestamp": {
-            "type": "string",
-            "example": "2026-10-22T00:00:00.000Z",
-            "description": "Timestamp of the response (ISO 8601)"
-          },
-          "path": {
-            "type": "string",
-            "example": "/api/v1/auth/register",
-            "description": "Request path"
-          }
-        },
-        "required": [
-          "statusCode",
-          "code",
-          "message",
-          "requestId",
-          "timestamp",
-          "path"
-        ]
       },
       "DisputeDto": {
         "type": "object",
