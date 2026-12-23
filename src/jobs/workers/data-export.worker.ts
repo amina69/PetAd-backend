@@ -1,3 +1,4 @@
+import { readProcessRole } from '../process-role';
 import {
   Injectable,
   OnModuleDestroy,
@@ -27,6 +28,7 @@ export class DataExportWorker implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
+    if (readProcessRole() === 'api') return;
     try {
       const connection = getRedisConnection(this.configService);
       const concurrency = getQueueConcurrency(this.configService);
@@ -52,6 +54,13 @@ export class DataExportWorker implements OnModuleInit, OnModuleDestroy {
         `DataExportWorker could not start Redis worker: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  async isHealthy(): Promise<boolean> {
+    return Boolean(
+      this.worker?.isRunning() &&
+      (await (await this.worker.client).ping()) === 'PONG',
+    );
   }
 
   async onModuleDestroy() {

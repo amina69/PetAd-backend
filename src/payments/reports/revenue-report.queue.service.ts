@@ -1,3 +1,4 @@
+import { readProcessRole } from '../../jobs/process-role';
 import {
   forwardRef,
   Inject,
@@ -54,6 +55,10 @@ export class RevenueReportQueueService implements OnModuleDestroy {
     if (this.queue) {
       await this.queue.add(GENERATE_REVENUE_REPORT_JOB_NAME, payload);
       return;
+    }
+
+    if (readProcessRole() === 'api') {
+      throw new Error('Redis is required to enqueue jobs in ROLE=api.');
     }
 
     setImmediate(() => {

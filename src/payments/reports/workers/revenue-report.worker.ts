@@ -1,3 +1,4 @@
+import { readProcessRole } from '../../../jobs/process-role';
 import {
   Injectable,
   Logger,
@@ -25,6 +26,7 @@ export class RevenueReportWorker implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
+    if (readProcessRole() === 'api') return;
     try {
       this.worker = new Worker<RevenueReportJobPayload>(
         REVENUE_REPORT_QUEUE_NAME,
@@ -40,6 +42,13 @@ export class RevenueReportWorker implements OnModuleInit, OnModuleDestroy {
         'Redis not configured; revenue report worker disabled (in-memory fallback in use).',
       );
     }
+  }
+
+  async isHealthy(): Promise<boolean> {
+    return Boolean(
+      this.worker?.isRunning() &&
+      (await (await this.worker.client).ping()) === 'PONG',
+    );
   }
 
   async onModuleDestroy(): Promise<void> {

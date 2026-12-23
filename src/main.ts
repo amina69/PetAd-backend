@@ -1,3 +1,4 @@
+import { readProcessRole } from './jobs/process-role';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
@@ -28,6 +29,9 @@ import { MetricsCollector } from './metrics/metrics.collector';
 // are validated but never surfaced in error messages (see env.validation).
 dotenvConfig();
 validateEnv();
+if (readProcessRole() === 'worker') {
+  throw new Error('ROLE=worker requires npm run start:worker.');
+}
 
 async function bootstrap() {
   // `rawBody` is required for HMAC verification of inbound webhooks. Nest

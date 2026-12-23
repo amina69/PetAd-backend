@@ -964,3 +964,14 @@ This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) 
 **Made with 🐾 by the PetAd Team**
 
 *Building trust infrastructure for pet adoption, one API at a time.*
+
+### API and background worker roles
+
+`ROLE=all` (the default) runs the HTTP API and background consumers together.
+For independent scaling, run the normal API entrypoint with `ROLE=api` and
+run `npm run build && npm run start:worker` in another process with
+`ROLE=worker`. The background process has no HTTP listener. Both roles need
+the same database, Redis, environment/queue namespace, and shared private
+export storage. Compose wires these roles together and checks worker
+readiness without exposing a port. Allow time for in-flight jobs to drain
+before force-stopping a worker.

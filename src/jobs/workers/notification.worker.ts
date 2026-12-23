@@ -1,3 +1,4 @@
+import { readProcessRole } from '../process-role';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Worker } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
@@ -21,6 +22,7 @@ export class NotificationWorker implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
+    if (readProcessRole() === 'api') return;
     const connection = getRedisConnection(this.configService);
     const concurrency = getQueueConcurrency(this.configService);
 
@@ -39,6 +41,13 @@ export class NotificationWorker implements OnModuleInit, OnModuleDestroy {
         prefix: getQueuePrefix(this.configService),
         concurrency,
       },
+    );
+  }
+
+  async isHealthy(): Promise<boolean> {
+    return Boolean(
+      this.worker?.isRunning() &&
+      (await (await this.worker.client).ping()) === 'PONG',
     );
   }
 

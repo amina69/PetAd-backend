@@ -1,3 +1,4 @@
+import { readProcessRole } from '../jobs/process-role';
 import {
   forwardRef,
   Inject,
@@ -59,9 +60,15 @@ export class WebhookQueueService implements OnModuleDestroy {
       return;
     }
 
+    if (readProcessRole() === 'api') {
+      throw new Error('Redis is required to enqueue jobs in ROLE=api.');
+    }
+
     setImmediate(() => {
       this.processor?.process(payload).catch((error: Error) => {
-        this.logger.error(`Webhook fallback processing failed: ${error.message}`);
+        this.logger.error(
+          `Webhook fallback processing failed: ${error.message}`,
+        );
       });
     });
   }
