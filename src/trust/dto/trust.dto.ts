@@ -89,8 +89,6 @@ export class TrustProofDto {
   anchoredThrough?: string | null;
 }
 
-export class VerifyProofDto extends TrustProofDto {}
-
 export class TrustBackfillDto {
   @ApiPropertyOptional()
   @IsOptional()

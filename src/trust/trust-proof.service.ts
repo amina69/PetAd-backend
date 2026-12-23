@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TrustAnchorService } from './trust-anchor.service';
-import { VerifyProofDto } from './dto/trust.dto';
+import { TrustProofDto } from './dto/trust.dto';
 import { canonicalJson, hashEvent, sha256 } from './trust-proof.crypto';
 
 const PROOF_VERSION = 'trust-proof-v1';
@@ -125,7 +125,7 @@ export class TrustProofService {
     };
   }
 
-  async verify(dto: VerifyProofDto): Promise<TrustProofVerification> {
+  async verify(dto: TrustProofDto): Promise<TrustProofVerification> {
     const invalid = (reason: string): TrustProofVerification => ({
       valid: false,
       reason,
