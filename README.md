@@ -677,9 +677,27 @@ Authorization: Bearer <your-jwt-token>
 |--------|----------|-------------|---------------|
 | `GET` | `/pets` | List all available pets | ❌ |
 | `GET` | `/pets/:id` | Get pet details | ❌ |
-| `POST` | `/pets` | Create new pet listing | ✅ (Shelter/Admin) |
-| `PATCH` | `/pets/:id` | Update pet details | ✅ (Shelter/Admin) |
+| `POST` | `/pets` | Create new pet listing | ✅ (Verified shelter/Admin) |
+| `PATCH` | `/pets/:id` | Update pet details | ✅ (Verified shelter/Admin) |
 | `DELETE` | `/pets/:id` | Remove pet listing | ✅ (Admin) |
+
+Pet responses carry `verifiedShelter: true` when the owner is a verified shelter.
+
+#### Shelters
+
+A shelter applies with its organisation details and an admin verifies it.
+Until then `POST /pets` and `PATCH /pets/:id` return `403 SHELTER_NOT_VERIFIED`.
+Verifying a `USER` applicant gives the account the `SHELTER` role, emits
+`SHELTER_VERIFIED` and emails the applicant; the public profile then shows the
+`VERIFIED_SHELTER` badge.
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `POST` | `/shelters/apply` | Apply (or reapply after a rejection) | ✅ (User/Shelter) |
+| `GET` | `/shelters/me` | My application and its status | ✅ (User/Shelter) |
+| `GET` | `/shelters?status=PENDING` | Review queue, oldest first | ✅ (Admin) |
+| `PATCH` | `/shelters/:id/verify` | Verify a pending application | ✅ (Admin) |
+| `PATCH` | `/shelters/:id/reject` | Reject with `{ "reason": "..." }` | ✅ (Admin) |
 
 #### Adoption
 

@@ -27,6 +27,7 @@ const mockPrisma = {
   escrow: { findMany: jest.fn() },
   document: { findMany: jest.fn(), deleteMany: jest.fn() },
   appLog: { findMany: jest.fn(), update: jest.fn() },
+  shelterProfile: { deleteMany: jest.fn() },
   $transaction: jest.fn(),
 };
 
@@ -158,12 +159,13 @@ describe('UsersService', () => {
       expect(profile.displayName).toBe('Madonna');
     });
 
-    it('assigns VERIFIED_SHELTER badge to shelter users', async () => {
+    it('assigns VERIFIED_SHELTER badge to verified shelters', async () => {
       mockPrisma.user.findUnique.mockResolvedValue({
         ...mockUser,
         role: 'SHELTER',
         stellarPublicKey: null,
         trustScore: 60,
+        shelterProfile: { verificationStatus: 'VERIFIED' },
       });
       mockPrisma.adoption.count.mockResolvedValue(0);
       mockPrisma.custody.count.mockResolvedValue(0);
@@ -171,6 +173,28 @@ describe('UsersService', () => {
       const profile = await service.getPublicProfile('usr-1');
       expect(profile.verifiedBadges).toEqual(['VERIFIED_SHELTER']);
     });
+
+    it.each([
+      ['without an application', null],
+      ['with a pending application', { verificationStatus: 'PENDING' }],
+      ['with a rejected application', { verificationStatus: 'REJECTED' }],
+    ])(
+      'withholds VERIFIED_SHELTER from a shelter %s',
+      async (_label, shelterProfile) => {
+        mockPrisma.user.findUnique.mockResolvedValue({
+          ...mockUser,
+          role: 'SHELTER',
+          stellarPublicKey: null,
+          trustScore: 60,
+          shelterProfile,
+        });
+        mockPrisma.adoption.count.mockResolvedValue(0);
+        mockPrisma.custody.count.mockResolvedValue(0);
+
+        const profile = await service.getPublicProfile('usr-1');
+        expect(profile.verifiedBadges).toEqual([]);
+      },
+    );
 
     it('throws NotFoundException if user is not found', async () => {
       mockPrisma.user.findUnique.mockResolvedValue(null);
@@ -447,6 +471,9 @@ describe('UsersService', () => {
       );
       expect(mockPrisma.document.deleteMany).toHaveBeenCalledWith({
         where: { id: { in: ['doc-1'] } },
+      });
+      expect(mockPrisma.shelterProfile.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
       });
 
       expect(mockPrisma.appLog.update).toHaveBeenCalledWith({

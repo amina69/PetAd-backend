@@ -22,6 +22,7 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { VerifiedShelterGuard } from '../users/shelters/verified-shelter.guard';
 import { Roles } from '../auth/guards/roles.decorator';
 import { PetsService } from './pets.service';
 import { PetMovementService } from './services/pet-movement.service';
@@ -41,11 +42,19 @@ export class PetsController {
   ) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, VerifiedShelterGuard)
   @Roles('SHELTER', 'ADMIN')
-  @ApiOperation({ summary: 'Create new pet listing' })
+  @ApiOperation({
+    summary: 'Create new pet listing',
+    description:
+      'Shelters must be verified first (see POST /shelters/apply); unverified shelters get 403 SHELTER_NOT_VERIFIED.',
+  })
   @ApiBody({ type: CreatePetDto })
   @ApiResponse({ status: 201, description: 'Pet created successfully' })
+  @ApiResponse({
+    status: 403,
+    description: 'SHELTER_NOT_VERIFIED: the shelter is not verified yet',
+  })
   @ApiBearerAuth('JWT-auth')
   async create(
     @Body() createPetDto: CreatePetDto,
@@ -161,10 +170,12 @@ export class PetsController {
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, VerifiedShelterGuard)
   @Roles('SHELTER', 'ADMIN')
   @ApiOperation({
     summary: 'Update pet information',
+    description:
+      'Unverified shelters get 403 SHELTER_NOT_VERIFIED, like on create.',
   })
   @ApiParam({ name: 'id', description: 'Pet ID' })
   @ApiBody({ type: UpdatePetDto })

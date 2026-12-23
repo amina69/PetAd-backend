@@ -32,6 +32,7 @@ export class TrustProfileService {
         trustScore: true,
         status: true,
         deletedAt: true,
+        shelterProfile: { select: { verificationStatus: true } },
       },
     });
 
@@ -66,7 +67,8 @@ export class TrustProfileService {
     const proof = await this.proofs.buildBundle(snapshot, trustEvents);
     const isOwner = viewerId(viewer) === userId;
     const badges = this.buildBadges(
-      user.role,
+      user.role === 'SHELTER' &&
+        user.shelterProfile?.verificationStatus === 'VERIFIED',
       user.stellarPublicKey,
       snapshot.score,
     );
@@ -96,12 +98,12 @@ export class TrustProfileService {
   }
 
   private buildBadges(
-    role: string,
+    verifiedShelter: boolean,
     stellarPublicKey: string | null,
     score: number,
   ): string[] {
     const badges: string[] = [];
-    if (role === 'SHELTER') badges.push('VERIFIED_SHELTER');
+    if (verifiedShelter) badges.push('VERIFIED_SHELTER');
     if (stellarPublicKey) badges.push('STELLAR_VERIFIED');
     if (score >= 80) badges.push('TOP_RATED');
     return badges;

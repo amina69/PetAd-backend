@@ -28,6 +28,7 @@ const mockPrisma = {
   adoption: { findMany: jest.fn() },
   custody: { findMany: jest.fn() },
   eventLog: { findMany: jest.fn() },
+  shelterProfile: { findMany: jest.fn().mockResolvedValue([]) },
 };
 
 const mockPetsRepository = {
@@ -79,6 +80,36 @@ describe('PetsService', () => {
       species: 'DOG',
       currentOwnerId: ownerId,
     });
+  });
+
+  it('flags listings owned by a verified shelter', async () => {
+    mockPrisma.pet.findMany.mockResolvedValue([
+      { id: 'p-1', name: 'Rex', currentOwnerId: 'shelter-ok' },
+      { id: 'p-2', name: 'Tom', currentOwnerId: 'shelter-pending' },
+      { id: 'p-3', name: 'Ann', currentOwnerId: null },
+    ]);
+    mockPrisma.pet.count.mockResolvedValue(3);
+    mockAvailabilityService.resolve.mockResolvedValue('AVAILABLE');
+    mockPrisma.shelterProfile.findMany.mockResolvedValueOnce([
+      { userId: 'shelter-ok' },
+    ]);
+
+    const result = (await service.findAll({})) as {
+      data: Array<{ id: string; verifiedShelter: boolean }>;
+    };
+
+    expect(mockPrisma.shelterProfile.findMany).toHaveBeenCalledWith({
+      where: {
+        userId: { in: ['shelter-ok', 'shelter-pending'] },
+        verificationStatus: 'VERIFIED',
+      },
+      select: { userId: true },
+    });
+    expect(result.data.map((pet) => [pet.id, pet.verifiedShelter])).toEqual([
+      ['p-1', true],
+      ['p-2', false],
+      ['p-3', false],
+    ]);
   });
 
   it('should find all pets and compute availability', async () => {

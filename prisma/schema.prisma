@@ -133,6 +133,9 @@ enum EventType {
   USER_SUSPENDED
   USER_REINSTATED
   USER_DELETED
+  SHELTER_APPLIED
+  SHELTER_VERIFIED
+  SHELTER_REJECTED
 }
 
 enum TrustEventType {
@@ -247,6 +250,12 @@ enum DocumentVerificationStatus {
   REJECTED
 }
 
+enum ShelterVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
 // ─── Models ──────────────────────────────────────────────
 
 model Session {
@@ -320,6 +329,8 @@ model User {
 
   dataExports DataExport[]
 
+  shelterProfile ShelterProfile?
+
   payments      Payment[]      @relation("UserPayments")
   paymentQuotes PaymentQuote[] @relation("UserPaymentQuotes")
 
@@ -334,6 +345,32 @@ model User {
   @@index([status])
   @@index([createdAt])
   @@map("users")
+}
+
+// Onboarding record for a shelter organisation (BE-025). A user applies, an
+// admin verifies or rejects, and only a VERIFIED shelter may create or edit
+// pet listings. Verifying an applicant also gives the account the SHELTER role.
+model ShelterProfile {
+  id     String @id @default(uuid())
+  userId String @unique @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  orgName            String @map("org_name")
+  registrationNumber String @unique @map("registration_number")
+  address            String
+  phone              String
+
+  verificationStatus ShelterVerificationStatus @default(PENDING) @map("verification_status")
+  verifiedAt         DateTime?                 @map("verified_at")
+  rejectedAt         DateTime?                 @map("rejected_at")
+  rejectionReason    String?                   @map("rejection_reason")
+  reviewedById       String?                   @map("reviewed_by_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([verificationStatus, createdAt])
+  @@map("shelter_profiles")
 }
 
 model PasswordResetToken {
