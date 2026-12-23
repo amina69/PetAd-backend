@@ -2,7 +2,9 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   Optional,
+  Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
@@ -18,6 +20,8 @@ import { PetStatus } from '../common/enums/pet-status.enum';
 
 @Injectable()
 export class CustodyService {
+  private readonly logger = new Logger(CustodyService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventsService: EventsService,
@@ -231,7 +235,24 @@ export class CustodyService {
       });
 
       if (custody.escrowId) {
-        await this.escrowService.releaseEscrow(custody.escrowId);
+        try {
+          await this.escrowService.releaseEscrow(custody.escrowId);
+        } catch (error) {
+          if (
+            error instanceof ConflictException &&
+            (error.getResponse() as { code?: string })?.code ===
+              'ESCROW_FROZEN_BY_DISPUTE'
+          ) {
+            this.logger.warn(
+              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
+            );
+            console.error(
+              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
+            );
+          } else {
+            throw error;
+          }
+        }
       }
 
       // Update trust score on successful return
@@ -286,7 +307,24 @@ export class CustodyService {
       });
 
       if (custody.escrowId) {
-        await this.escrowService.refundEscrow(custody.escrowId);
+        try {
+          await this.escrowService.refundEscrow(custody.escrowId);
+        } catch (error) {
+          if (
+            error instanceof ConflictException &&
+            (error.getResponse() as { code?: string })?.code ===
+              'ESCROW_FROZEN_BY_DISPUTE'
+          ) {
+            this.logger.warn(
+              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
+            );
+            console.error(
+              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
+            );
+          } else {
+            throw error;
+          }
+        }
       }
 
       // Update trust score on VIOLATION - significant penalty
@@ -368,7 +406,24 @@ export class CustodyService {
 
       // Refund escrow on cancellation
       if (custody.escrowId) {
-        await this.escrowService.refundEscrow(custody.escrowId);
+        try {
+          await this.escrowService.refundEscrow(custody.escrowId);
+        } catch (error) {
+          if (
+            error instanceof ConflictException &&
+            (error.getResponse() as { code?: string })?.code ===
+              'ESCROW_FROZEN_BY_DISPUTE'
+          ) {
+            this.logger.warn(
+              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
+            );
+            console.error(
+              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
+            );
+          } else {
+            throw error;
+          }
+        }
       }
 
       return updatedCustody as CustodyResponseDto;

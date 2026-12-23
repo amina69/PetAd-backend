@@ -88,6 +88,19 @@ enum EscrowStatus {
   DISPUTED
 }
 
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+}
+
+enum DisputeReason {
+  PET_CONDITION
+  CUSTODY_VIOLATION
+  PAYMENT_ISSUE
+  OTHER
+}
+
 enum EventEntityType {
   USER
   PET
@@ -95,6 +108,7 @@ enum EventEntityType {
   CUSTODY
   ESCROW
   REVIEW
+  DISPUTE
 }
 
 enum EventType {
@@ -113,6 +127,7 @@ enum EventType {
   ADOPTION_ESCROW_FUNDED
   DISPUTE_OPENED
   DISPUTE_RESOLVED
+  DISPUTE_EVIDENCE_ADDED
   CUSTODY_CREATED
   CUSTODY_STARTED
   CUSTODY_COMPLETED
@@ -360,6 +375,10 @@ model User {
   reviewResponses    ReviewResponse[] @relation("ReviewResponses")
   reviewReports      ReviewReport[]   @relation("ReviewReports")
 
+  disputesFiled      Dispute[]        @relation("DisputesFiled")
+  disputesResolved   Dispute[]        @relation("DisputesResolved")
+  disputeComments    DisputeComment[] @relation("DisputeComments")
+
   blocksMade               Block[]                   @relation("BlocksMade")
   blocksReceived           Block[]                   @relation("BlocksReceived")
   reportsMade              Report[]                  @relation("ReportsMade")
@@ -462,6 +481,7 @@ model Adoption {
   documents Document[]
   reviews   Review[]
   payments  Payment[]
+  disputes  Dispute[]
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
 
@@ -492,6 +512,7 @@ model Custody {
 
   reviews  Review[]
   payments Payment[]
+  disputes Dispute[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -528,6 +549,7 @@ model Escrow {
   adoption Adoption?
   custody  Custody?
   payments Payment[]
+  disputes Dispute[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -740,6 +762,7 @@ model Document {
   uploadedBy         User                @relation(fields: [uploadedById], references: [id])
   adoption           Adoption?           @relation(fields: [adoptionId], references: [id])
   messageAttachments MessageAttachment[]
+  disputeEvidence    DisputeEvidence[]
 
   @@index([verificationStatus])
   @@index([status])
@@ -1252,4 +1275,86 @@ model Report {
   @@index([reporterId])
   @@index([status])
   @@map("reports")
+}
+
+// ─── Disputes (BE-091 / BE-094) ────────────────────────────
+
+model Dispute {
+  id String @id @default(uuid())
+
+  adoptionId String? @map("adoption_id")
+  adoption   Adoption? @relation(fields: [adoptionId], references: [id])
+
+  custodyId String? @map("custody_id")
+  custody   Custody? @relation(fields: [custodyId], references: [id])
+
+  escrowId String? @map("escrow_id")
+  escrow   Escrow? @relation(fields: [escrowId], references: [id])
+
+  reason      DisputeReason
+  description String?
+  status      DisputeStatus @default(OPEN)
+
+  resolution String?
+
+  filedById String @map("filed_by_id")
+  filedBy   User   @relation("DisputesFiled", fields: [filedById], references: [id])
+
+  resolvedById String? @map("resolved_by_id")
+  resolvedBy   User?   @relation("DisputesResolved", fields: [resolvedById], references: [id])
+
+  filedAt    DateTime  @default(now()) @map("filed_at")
+  resolvedAt DateTime? @map("resolved_at")
+
+  comments  DisputeComment[]
+  evidence  DisputeEvidence[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([adoptionId])
+  @@index([custodyId])
+  @@index([escrowId])
+  @@index([filedById])
+  @@map("disputes")
+}
+
+model DisputeComment {
+  id String @id @default(uuid())
+
+  disputeId String @map("dispute_id")
+  dispute   Dispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+
+  authorId String @map("author_id")
+  author   User   @relation("DisputeComments", fields: [authorId], references: [id])
+
+  body String
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([disputeId, createdAt])
+  @@map("dispute_comments")
+}
+
+model DisputeEvidence {
+  id String @id @default(uuid())
+
+  disputeId String @map("dispute_id")
+  dispute   Dispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+
+  documentId String @map("document_id")
+  document   Document @relation(fields: [documentId], references: [id])
+
+  sha256 String?
+
+  addedById String? @map("added_by_id")
+  addedBy   User?   @relation("DisputeEvidenceAdded", fields: [addedById], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([disputeId, documentId])
+  @@index([disputeId])
+  @@index([documentId])
+  @@map("dispute_evidence")
 }

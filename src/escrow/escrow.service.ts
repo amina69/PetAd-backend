@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
 import {
@@ -50,7 +50,11 @@ export class EscrowService {
     });
   }
 
-  async releaseEscrow(escrowId: string, txHash?: string) {
+  async releaseEscrow(
+    escrowId: string,
+    txHash?: string,
+    options?: { viaDisputeResolution?: boolean },
+  ) {
     return this.prisma.$transaction(async (tx) => {
       const escrow = await tx.escrow.findUnique({
         where: { id: escrowId },
@@ -59,6 +63,16 @@ export class EscrowService {
 
       if (!escrow) {
         throw new NotFoundException('Escrow not found');
+      }
+
+      if (
+        !options?.viaDisputeResolution &&
+        escrow.status === EscrowStatus.DISPUTED
+      ) {
+        throw new ConflictException({
+          code: 'ESCROW_FROZEN_BY_DISPUTE',
+          message: 'Escrow is frozen by an open dispute',
+        });
       }
 
       // 1. Update Escrow Status
@@ -169,7 +183,11 @@ export class EscrowService {
     return updated;
   }
 
-  async resolveDispute(escrowId: string, resolution: 'RELEASED' | 'REFUNDED') {
+  async resolveDispute(
+    escrowId: string,
+    resolution: 'RELEASED' | 'REFUNDED',
+    _options?: { viaDisputeResolution?: boolean },
+  ) {
     const escrow = await this.prisma.escrow.findUnique({
       where: { id: escrowId },
       include: { adoption: true },
@@ -179,10 +197,14 @@ export class EscrowService {
       throw new NotFoundException('Escrow not found');
     }
 
-    const updated = await this.prisma.escrow.update({
-      where: { id: escrowId },
-      data: { status: EscrowStatus[resolution] },
-    });
+    const updated =
+      resolution === 'RELEASED'
+        ? await this.releaseEscrow(escrowId, undefined, {
+            viaDisputeResolution: true,
+          })
+        : await this.refundEscrow(escrowId, undefined, {
+            viaDisputeResolution: true,
+          });
 
     await this.events.logEvent({
       entityType: EventEntityType.ESCROW,
@@ -198,7 +220,11 @@ export class EscrowService {
     return updated;
   }
 
-  async refundEscrow(escrowId: string, txHash?: string) {
+  async refundEscrow(
+    escrowId: string,
+    txHash?: string,
+    options?: { viaDisputeResolution?: boolean },
+  ) {
     return this.prisma.$transaction(async (tx) => {
       const escrow = await tx.escrow.findUnique({
         where: { id: escrowId },
@@ -206,6 +232,16 @@ export class EscrowService {
 
       if (!escrow) {
         throw new NotFoundException('Escrow not found');
+      }
+
+      if (
+        !options?.viaDisputeResolution &&
+        escrow.status === EscrowStatus.DISPUTED
+      ) {
+        throw new ConflictException({
+          code: 'ESCROW_FROZEN_BY_DISPUTE',
+          message: 'Escrow is frozen by an open dispute',
+        });
       }
 
       const updatedEscrow = await tx.escrow.update({

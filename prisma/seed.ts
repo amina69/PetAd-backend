@@ -363,6 +363,22 @@ async function main() {
   console.log('✓ Custody with escrow created');
 
   // ─────────────────────────────────────────
+  // DISPUTES
+  // ─────────────────────────────────────────
+
+  await prisma.dispute.create({
+    data: {
+      reason: 'PAYMENT_ISSUE',
+      description: 'Sample dispute for seeded adoption.',
+      status: 'OPEN',
+      adoptionId: adoption.id,
+      filedById: adopter.id,
+    },
+  });
+
+  console.log('✓ Sample dispute created');
+
+  // ─────────────────────────────────────────
   // EVENT LOGS
   // ─────────────────────────────────────────
 
