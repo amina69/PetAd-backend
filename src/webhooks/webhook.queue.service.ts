@@ -29,6 +29,10 @@ export class WebhookQueueService implements OnModuleDestroy {
   private readonly logger = new Logger(WebhookQueueService.name);
   private queue: Queue<WebhookJobPayload> | null = null;
 
+  getQueueForMonitoring() {
+    return this.queue;
+  }
+
   constructor(
     private readonly configService: ConfigService,
     @Optional()

@@ -30,6 +30,8 @@
     "seed": "npx prisma db seed"
   },
   "dependencies": {
+    "@bull-board/api": "9.15.0",
+    "@bull-board/express": "9.15.0",
     "@nest-lab/throttler-storage-redis": "^1.2.0",
     "@nestjs/bull": "^11.0.4",
     "@nestjs/bullmq": "^11.0.4",

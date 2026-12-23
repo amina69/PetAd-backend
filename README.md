@@ -964,3 +964,18 @@ This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) 
 **Made with 🐾 by the PetAd Team**
 
 *Building trust infrastructure for pet adoption, one API at a time.*
+
+### Queue dashboard
+
+`/admin/queues-ui` shows the registered BullMQ queues to authenticated admins.
+It is read-only (the application has no separate super-admin role) and is
+disabled in production unless `ENABLE_QUEUE_BOARD=true`. Set it to `false`
+to disable the dashboard in non-production environments.
+
+Authenticate HTTP clients with an admin access token using the standard
+`Authorization: Bearer <token>` header. For browser use, the same-origin admin
+client can send that header to `POST /admin/queues-ui/session` before opening
+the dashboard. The endpoint issues a short-lived, HttpOnly cookie scoped to
+the dashboard so its assets and API requests can authenticate; production
+requires HTTPS. The underlying access token is validated on every request.
+Do not pass JWTs as URL parameters.
