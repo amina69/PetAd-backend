@@ -95,6 +95,7 @@ enum EventEntityType {
   CUSTODY
   ESCROW
   REVIEW
+  DISPUTE
 }
 
 enum EventType {
@@ -112,6 +113,8 @@ enum EventType {
   ADOPTION_ESCROW_CREATED
   ADOPTION_ESCROW_FUNDED
   DISPUTE_OPENED
+  DISPUTE_ASSIGNED
+  DISPUTE_WITHDRAWN
   DISPUTE_RESOLVED
   CUSTODY_CREATED
   CUSTODY_STARTED
@@ -247,6 +250,48 @@ enum DocumentVerificationStatus {
   REJECTED
 }
 
+enum NotificationType {
+  APPROVAL_STATUS
+  DISPUTE_UPDATE
+  CUSTODY_STATUS
+  ADOPTION_STATUS
+  SEARCH_MATCH
+  SYSTEM
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  WITHDRAWN
+}
+
+enum DisputeReason {
+  NOT_AS_DESCRIBED
+  NO_SHOW
+  PET_UNWELL
+  PET_CONDITION
+  CUSTODY_VIOLATION
+  DAMAGE
+  PAYMENT_ISSUE
+  PAYMENT
+  FRAUD
+  OTHER
+}
+
+enum DisputeEntityType {
+  ADOPTION
+  CUSTODY
+  ESCROW
+  PAYMENT
+}
+
+enum DisputeOutcome {
+  RELEASE_TO_OWNER
+  REFUND_TO_HOLDER
+  SPLIT
+}
+
 // ─── Models ──────────────────────────────────────────────
 
 model Session {
@@ -326,6 +371,12 @@ model User {
   reviewsReceived    Review[]         @relation("ReviewsReceived")
   reviewResponses    ReviewResponse[] @relation("ReviewResponses")
   reviewReports      ReviewReport[]   @relation("ReviewReports")
+
+  notifications     Notification[]
+  disputesRaised    Dispute[]      @relation("DisputesRaised")
+  disputesAgainst   Dispute[]      @relation("DisputesRespondent")
+  disputesAssigned  Dispute[]      @relation("DisputesAssigned")
+  disputesResolved  Dispute[]      @relation("DisputesResolved")
 
   @@index([status])
   @@index([createdAt])
@@ -1072,4 +1123,74 @@ model Receipt {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@map("receipts")
+}
+
+// ─── In-app notifications (BE-101 / BE-102) ──────────────
+
+model Notification {
+  id     String           @id @default(uuid())
+  userId String           @map("user_id")
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type   NotificationType
+
+  title String
+  body  String
+  // Only ids and non-sensitive metadata belong here; never PII.
+  data Json?
+
+  // Built server-side from fixed templates, never from user input.
+  relatedEntityRoute String? @map("related_entity_route")
+
+  // `isRead` is derived from `readAt` and never stored separately.
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  // Retention policy fields used by the cleanup job (issue 172).
+  retentionDays Int       @default(0) @map("retention_days")
+  expiresAt     DateTime? @map("expires_at")
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@index([userId, createdAt, id])
+  @@index([userId, type])
+  @@map("notifications")
+}
+
+// ─── Disputes (BE-095 / BE-099) ──────────────────────────
+
+model Dispute {
+  id         String            @id @default(uuid())
+  status     DisputeStatus     @default(OPEN)
+  reason     DisputeReason
+  entityType DisputeEntityType @map("entity_type")
+  entityId   String            @map("entity_id")
+
+  description String?
+
+  raisedById String @map("raised_by_id")
+  raisedBy   User   @relation("DisputesRaised", fields: [raisedById], references: [id])
+
+  respondentId String? @map("respondent_id")
+  respondent   User?   @relation("DisputesRespondent", fields: [respondentId], references: [id])
+
+  assigneeId String? @map("assignee_id")
+  assignee   User?   @relation("DisputesAssigned", fields: [assigneeId], references: [id])
+
+  outcome        DisputeOutcome? @map("outcome")
+  resolutionNote String?         @map("resolution_note")
+  resolvedById   String?         @map("resolved_by_id")
+  resolvedBy     User?           @relation("DisputesResolved", fields: [resolvedById], references: [id])
+  resolvedAt     DateTime?       @map("resolved_at")
+  withdrawnAt    DateTime?       @map("withdrawn_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([reason])
+  @@index([entityType, entityId])
+  @@index([raisedById])
+  @@index([respondentId])
+  @@index([assigneeId])
+  @@index([createdAt])
+  @@map("disputes")
 }
