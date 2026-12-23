@@ -128,6 +128,7 @@ enum EventType {
   DISPUTE_RESOLVED_IN_FAVOUR
   DISPUTE_RESOLVED_AGAINST
   DOCUMENT_VERIFIED
+  DOCUMENT_REJECTED
   REVIEW_CREATED
   TRUST_SCORE_UPDATED
   USER_SUSPENDED
@@ -247,6 +248,38 @@ enum DocumentVerificationStatus {
   REJECTED
 }
 
+enum DocumentKind {
+  ID
+  PROOF_OF_ADDRESS
+  VACCINATION
+  EVIDENCE
+  MESSAGE_ATTACHMENT
+  OTHER
+}
+
+enum DocumentEntityType {
+  ADOPTION
+  CUSTODY
+  DISPUTE
+  MESSAGE
+  HEALTH_RECORD
+  PROFILE
+  OTHER
+}
+
+enum ReportTargetType {
+  CONVERSATION
+  MESSAGE
+  USER
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
 // ─── Models ──────────────────────────────────────────────
 
 model Session {
@@ -327,6 +360,14 @@ model User {
   reviewResponses    ReviewResponse[] @relation("ReviewResponses")
   reviewReports      ReviewReport[]   @relation("ReviewReports")
 
+  blocksMade               Block[]                   @relation("BlocksMade")
+  blocksReceived           Block[]                   @relation("BlocksReceived")
+  reportsMade              Report[]                  @relation("ReportsMade")
+  conversationsAsOne       Conversation[]            @relation("ConversationParticipantOne")
+  conversationsAsTwo       Conversation[]            @relation("ConversationParticipantTwo")
+  conversationParticipants ConversationParticipant[]
+  messagesSent             Message[]
+
   @@index([status])
   @@index([createdAt])
   @@map("users")
@@ -389,8 +430,9 @@ model Pet {
   archivedAt    DateTime? @map("archived_at")
   archiveReason String?   @map("archive_reason")
 
-  adoptions Adoption[]
-  custodies Custody[]
+  adoptions     Adoption[]
+  custodies     Custody[]
+  conversations Conversation[]
 
   @@index([species])
   @@index([status])
@@ -672,19 +714,40 @@ model Document {
   mimeType     String
   size         Int
   uploadedById String
-  adoptionId   String
+  // Retained and populated for adoption documents so existing queries keep
+  // working. Optional so a document can belong to custody, disputes, messages,
+  // health records or profiles instead.
+  adoptionId   String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  // Generalised owner. `entityType` + `entityId` are validated in the service;
+  // existing adoption rows are backfilled to ADOPTION / adoptionId.
+  entityType DocumentEntityType @default(ADOPTION)
+  entityId   String?
+
+  kind            DocumentKind              @default(OTHER)
+  status          DocumentVerificationStatus @default(PENDING)
+  rejectionReason String?
+  sha256          String?
+  deletedAt       DateTime?
 
   verificationStatus DocumentVerificationStatus @default(PENDING)
   verifiedAt         DateTime?
   verifiedById       String?
   verificationReason String?
 
-  uploadedBy User     @relation(fields: [uploadedById], references: [id])
-  adoption   Adoption @relation(fields: [adoptionId], references: [id])
+  uploadedBy         User                @relation(fields: [uploadedById], references: [id])
+  adoption           Adoption?           @relation(fields: [adoptionId], references: [id])
+  messageAttachments MessageAttachment[]
 
   @@index([verificationStatus])
+  @@index([status])
+  @@index([kind])
+  @@index([entityType, entityId])
+  @@index([deletedAt])
+  @@index([uploadedById])
+  @@index([adoptionId])
   @@map("documents")
 }
 
@@ -1072,4 +1135,121 @@ model Receipt {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@map("receipts")
+}
+
+// ─── Messaging, blocking and moderation reports (BE-109 / BE-110) ───────
+
+model Conversation {
+  id    String @id @default(uuid())
+  petId String @map("pet_id")
+  pet   Pet    @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  // Participant ids are stored sorted (participantOneId < participantTwoId)
+  // so the unique constraint makes conversation creation idempotent.
+  participantOneId String @map("participant_one_id")
+  participantOne   User   @relation("ConversationParticipantOne", fields: [participantOneId], references: [id])
+  participantTwoId String @map("participant_two_id")
+  participantTwo   User   @relation("ConversationParticipantTwo", fields: [participantTwoId], references: [id])
+
+  participants ConversationParticipant[]
+  messages     Message[]
+  reports      Report[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([petId, participantOneId, participantTwoId])
+  @@index([participantOneId])
+  @@index([participantTwoId])
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  id             String       @id @default(uuid())
+  conversationId String       @map("conversation_id")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String       @map("user_id")
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  lastReadAt        DateTime? @map("last_read_at")
+  lastReadMessageId String?   @map("last_read_message_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String       @map("conversation_id")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String       @map("sender_id")
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  // Stored verbatim as text; never interpreted or rendered as HTML.
+  body String @db.Text
+
+  attachments MessageAttachment[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([conversationId, createdAt(sort: Desc), id])
+  @@index([senderId])
+  @@map("messages")
+}
+
+model MessageAttachment {
+  id         String   @id @default(uuid())
+  messageId  String   @map("message_id")
+  message    Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  documentId String   @map("document_id")
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([messageId, documentId])
+  @@index([documentId])
+  @@map("message_attachments")
+}
+
+model Block {
+  id        String   @id @default(uuid())
+  blockerId String   @map("blocker_id")
+  blocker   User     @relation("BlocksMade", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String   @map("blocked_id")
+  blocked   User     @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
+}
+
+model Report {
+  id         String           @id @default(uuid())
+  reporterId String           @map("reporter_id")
+  reporter   User             @relation("ReportsMade", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType ReportTargetType @map("target_type")
+  targetId   String           @map("target_id")
+  reason     String
+  details    String?
+  status     ReportStatus     @default(OPEN)
+
+  // Immutable evidence snapshot (enforced by a database trigger).
+  evidence Json?
+
+  conversationId String?       @map("conversation_id")
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([targetType, targetId])
+  @@index([reporterId])
+  @@index([status])
+  @@map("reports")
 }
