@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { EscrowService } from './escrow.service';
+import { EscrowStateMachine } from './escrow-state-machine';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AdoptionModule } from '../adoption/adoption.module';
 import { PetsModule } from '../pets/pets.module';
@@ -14,7 +15,7 @@ import { PaymentsReportsModule } from '../payments/reports/payments-reports.modu
     FeesModule,
     PaymentsReportsModule,
   ],
-  providers: [EscrowService],
-  exports: [EscrowService],
+  providers: [EscrowService, EscrowStateMachine],
+  exports: [EscrowService, EscrowStateMachine],
 })
 export class EscrowModule {}

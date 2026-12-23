@@ -96,7 +96,12 @@ describe('PaymentsService', () => {
     };
     paymentLine: { createMany: jest.Mock };
     refund: { create: jest.Mock };
-    escrow: { findUnique: jest.Mock; update: jest.Mock };
+    escrow: {
+      findUnique: jest.Mock;
+      update: jest.Mock;
+      updateMany: jest.Mock;
+      findUniqueOrThrow: jest.Mock;
+    };
     adoption: { findUnique: jest.Mock };
     custody: { findUnique: jest.Mock };
     eventLog: { create: jest.Mock };
@@ -130,7 +135,12 @@ describe('PaymentsService', () => {
       },
       paymentLine: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
       refund: { create: jest.fn() },
-      escrow: { findUnique: jest.fn(), update: jest.fn() },
+      escrow: {
+        findUnique: jest.fn(),
+        update: jest.fn(),
+        updateMany: jest.fn(),
+        findUniqueOrThrow: jest.fn(),
+      },
       adoption: { findUnique: jest.fn() },
       custody: { findUnique: jest.fn() },
       eventLog: { create: jest.fn() },
@@ -474,23 +484,35 @@ describe('PaymentsService', () => {
         id: 'escrow-1',
         status: EscrowStatus.CREATED,
       });
+      prisma.escrow.updateMany.mockResolvedValue({ count: 1 });
+      prisma.escrow.findUniqueOrThrow.mockResolvedValue({
+        id: 'escrow-1',
+        status: EscrowStatus.FUNDED,
+      });
       prisma.payment.findUniqueOrThrow.mockResolvedValue(
         makeDetail({ status: PaymentStatus.PAID, escrowId: 'escrow-1' }),
       );
 
       await service.pay(actor, 'payment-1', {});
 
-      expect(prisma.escrow.update).toHaveBeenCalledWith({
-        where: { id: 'escrow-1' },
+      // Compare-and-set: the escrow is only funded if it is still CREATED.
+      expect(prisma.escrow.updateMany).toHaveBeenCalledWith({
+        where: { id: 'escrow-1', status: EscrowStatus.CREATED },
         data: {
           status: EscrowStatus.FUNDED,
           fundingTxHash: 'fake_stellar_1',
         },
       });
-      const eventCall = callArg<{ data: { eventType: string } }>(
-        prisma.eventLog.create,
-      );
+      expect(prisma.escrow.update).not.toHaveBeenCalled();
+      const eventCall = callArg<{
+        data: { eventType: string; payload: Record<string, unknown> };
+      }>(prisma.eventLog.create);
       expect(eventCall.data.eventType).toBe('ESCROW_FUNDED');
+      expect(eventCall.data.payload).toMatchObject({
+        paymentId: 'payment-1',
+        fromStatus: EscrowStatus.CREATED,
+        toStatus: EscrowStatus.FUNDED,
+      });
     });
 
     it('rejects a missing or unfundable escrow', async () => {
@@ -531,6 +553,7 @@ describe('PaymentsService', () => {
       await service.pay(actor, 'payment-1', {});
 
       expect(prisma.escrow.update).not.toHaveBeenCalled();
+      expect(prisma.escrow.updateMany).not.toHaveBeenCalled();
       expect(prisma.eventLog.create).toHaveBeenCalled();
     });
 
