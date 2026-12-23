@@ -235,24 +235,8 @@ export class CustodyService {
       });
 
       if (custody.escrowId) {
-        try {
-          await this.escrowService.releaseEscrow(custody.escrowId);
-        } catch (error) {
-          if (
-            error instanceof ConflictException &&
-            (error.getResponse() as { code?: string })?.code ===
-              'ESCROW_FROZEN_BY_DISPUTE'
-          ) {
-            this.logger.warn(
-              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
-            );
-            console.error(
-              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
-            );
-          } else {
-            throw error;
-          }
-        }
+        // An optional deposit nobody paid holds nothing to release.
+        await this.escrowService.settleIfFunded(custody.escrowId, 'RELEASED');
       }
 
       // Update trust score on successful return
@@ -307,24 +291,8 @@ export class CustodyService {
       });
 
       if (custody.escrowId) {
-        try {
-          await this.escrowService.refundEscrow(custody.escrowId);
-        } catch (error) {
-          if (
-            error instanceof ConflictException &&
-            (error.getResponse() as { code?: string })?.code ===
-              'ESCROW_FROZEN_BY_DISPUTE'
-          ) {
-            this.logger.warn(
-              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
-            );
-            console.error(
-              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
-            );
-          } else {
-            throw error;
-          }
-        }
+        // An optional deposit nobody paid holds nothing to refund.
+        await this.escrowService.settleIfFunded(custody.escrowId, 'REFUNDED');
       }
 
       // Update trust score on VIOLATION - significant penalty
@@ -406,24 +374,8 @@ export class CustodyService {
 
       // Refund escrow on cancellation
       if (custody.escrowId) {
-        try {
-          await this.escrowService.refundEscrow(custody.escrowId);
-        } catch (error) {
-          if (
-            error instanceof ConflictException &&
-            (error.getResponse() as { code?: string })?.code ===
-              'ESCROW_FROZEN_BY_DISPUTE'
-          ) {
-            this.logger.warn(
-              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
-            );
-            console.error(
-              `Skipping frozen escrow ${custody.escrowId}: ESCROW_FROZEN_BY_DISPUTE`,
-            );
-          } else {
-            throw error;
-          }
-        }
+        // An optional deposit nobody paid holds nothing to refund.
+        await this.escrowService.settleIfFunded(custody.escrowId, 'REFUNDED');
       }
 
       return updatedCustody as CustodyResponseDto;
