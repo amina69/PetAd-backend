@@ -145,6 +145,7 @@ enum EventType {
   DOCUMENT_VERIFIED
   DOCUMENT_REJECTED
   REVIEW_CREATED
+  REVIEW_MODERATED
   TRUST_SCORE_UPDATED
   USER_SUSPENDED
   USER_REINSTATED
@@ -315,6 +316,7 @@ model Session {
 }
 
 model User {
+  refundDecisions PaymentRefundRequest[]
   id        String   @id @default(uuid())
   email     String   @unique
   // PII columns are nullable so a deleted account can keep its row for
@@ -964,12 +966,19 @@ model TrustScore {
   @@map("trust_scores")
 }
 
+enum ReviewVisibility {
+  VISIBLE
+  HIDDEN
+  DELETED
+}
+
 model Review {
   id String @id @default(uuid())
 
   rating Int
   title  String
   body   String
+  visibility ReviewVisibility @default(VISIBLE)
 
   reviewerId String @map("reviewer_id")
   reviewer   User   @relation("ReviewsWritten", fields: [reviewerId], references: [id])
@@ -990,6 +999,7 @@ model Review {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([subjectId, createdAt])
+  @@index([subjectId, visibility, createdAt])
   @@index([reviewerId])
   @@index([adoptionId])
   @@index([custodyId])
@@ -1028,6 +1038,9 @@ model ReviewReport {
 
   createdAt DateTime @default(now()) @map("created_at")
 
+  resolvedAt DateTime? @map("resolved_at")
+
+  @@index([resolvedAt, createdAt])
   @@unique([reviewId, reporterId])
   @@index([reason])
   @@map("review_reports")
@@ -1060,6 +1073,7 @@ model PaymentQuote {
 }
 
 model Payment {
+  refundRequests PaymentRefundRequest[]
   id      String         @id @default(uuid())
   userId  String         @map("user_id")
   user    User           @relation("UserPayments", fields: [userId], references: [id])
@@ -1161,201 +1175,19 @@ model Receipt {
   @@map("receipts")
 }
 
-// ─── Messaging, blocking and moderation reports (BE-109 / BE-110) ───────
+model PaymentRefundRequest {
+  id                  String    @id
+  paymentId           String    @map("payment_id")
+  payment             Payment   @relation(fields: [paymentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reason              String
+  status              String    @default("PENDING")
+  decidedBy           String?   @map("decided_by")
+  decisionMaker       User?     @relation(fields: [decidedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  decisionReason      String?   @map("decision_reason")
+  approvedAmountMinor BigInt?   @map("approved_amount_minor")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  decidedAt           DateTime? @map("decided_at")
 
-model Conversation {
-  id    String @id @default(uuid())
-  petId String @map("pet_id")
-  pet   Pet    @relation(fields: [petId], references: [id], onDelete: Cascade)
-
-  // Participant ids are stored sorted (participantOneId < participantTwoId)
-  // so the unique constraint makes conversation creation idempotent.
-  participantOneId String @map("participant_one_id")
-  participantOne   User   @relation("ConversationParticipantOne", fields: [participantOneId], references: [id])
-  participantTwoId String @map("participant_two_id")
-  participantTwo   User   @relation("ConversationParticipantTwo", fields: [participantTwoId], references: [id])
-
-  participants ConversationParticipant[]
-  messages     Message[]
-  reports      Report[]
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@unique([petId, participantOneId, participantTwoId])
-  @@index([participantOneId])
-  @@index([participantTwoId])
-  @@map("conversations")
-}
-
-model ConversationParticipant {
-  id             String       @id @default(uuid())
-  conversationId String       @map("conversation_id")
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  userId         String       @map("user_id")
-  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  lastReadAt        DateTime? @map("last_read_at")
-  lastReadMessageId String?   @map("last_read_message_id")
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@unique([conversationId, userId])
-  @@index([userId])
-  @@map("conversation_participants")
-}
-
-model Message {
-  id             String       @id @default(uuid())
-  conversationId String       @map("conversation_id")
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  senderId       String       @map("sender_id")
-  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
-
-  // Stored verbatim as text; never interpreted or rendered as HTML.
-  body String @db.Text
-
-  attachments MessageAttachment[]
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@index([conversationId, createdAt(sort: Desc), id])
-  @@index([senderId])
-  @@map("messages")
-}
-
-model MessageAttachment {
-  id         String   @id @default(uuid())
-  messageId  String   @map("message_id")
-  message    Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  documentId String   @map("document_id")
-  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  @@unique([messageId, documentId])
-  @@index([documentId])
-  @@map("message_attachments")
-}
-
-model Block {
-  id        String   @id @default(uuid())
-  blockerId String   @map("blocker_id")
-  blocker   User     @relation("BlocksMade", fields: [blockerId], references: [id], onDelete: Cascade)
-  blockedId String   @map("blocked_id")
-  blocked   User     @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now()) @map("created_at")
-
-  @@unique([blockerId, blockedId])
-  @@index([blockedId])
-  @@map("blocks")
-}
-
-model Report {
-  id         String           @id @default(uuid())
-  reporterId String           @map("reporter_id")
-  reporter   User             @relation("ReportsMade", fields: [reporterId], references: [id], onDelete: Cascade)
-  targetType ReportTargetType @map("target_type")
-  targetId   String           @map("target_id")
-  reason     String
-  details    String?
-  status     ReportStatus     @default(OPEN)
-
-  // Immutable evidence snapshot (enforced by a database trigger).
-  evidence Json?
-
-  conversationId String?       @map("conversation_id")
-  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@index([targetType, targetId])
-  @@index([reporterId])
-  @@index([status])
-  @@map("reports")
-}
-
-// ─── Disputes (BE-091 / BE-094) ────────────────────────────
-
-model Dispute {
-  id String @id @default(uuid())
-
-  adoptionId String? @map("adoption_id")
-  adoption   Adoption? @relation(fields: [adoptionId], references: [id])
-
-  custodyId String? @map("custody_id")
-  custody   Custody? @relation(fields: [custodyId], references: [id])
-
-  escrowId String? @map("escrow_id")
-  escrow   Escrow? @relation(fields: [escrowId], references: [id])
-
-  reason      DisputeReason
-  description String?
-  status      DisputeStatus @default(OPEN)
-
-  resolution String?
-
-  filedById String @map("filed_by_id")
-  filedBy   User   @relation("DisputesFiled", fields: [filedById], references: [id])
-
-  resolvedById String? @map("resolved_by_id")
-  resolvedBy   User?   @relation("DisputesResolved", fields: [resolvedById], references: [id])
-
-  filedAt    DateTime  @default(now()) @map("filed_at")
-  resolvedAt DateTime? @map("resolved_at")
-
-  comments  DisputeComment[]
-  evidence  DisputeEvidence[]
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@index([status, createdAt])
-  @@index([adoptionId])
-  @@index([custodyId])
-  @@index([escrowId])
-  @@index([filedById])
-  @@map("disputes")
-}
-
-model DisputeComment {
-  id String @id @default(uuid())
-
-  disputeId String @map("dispute_id")
-  dispute   Dispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
-
-  authorId String @map("author_id")
-  author   User   @relation("DisputeComments", fields: [authorId], references: [id])
-
-  body String
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  @@index([disputeId, createdAt])
-  @@map("dispute_comments")
-}
-
-model DisputeEvidence {
-  id String @id @default(uuid())
-
-  disputeId String @map("dispute_id")
-  dispute   Dispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
-
-  documentId String @map("document_id")
-  document   Document @relation(fields: [documentId], references: [id])
-
-  sha256 String?
-
-  addedById String? @map("added_by_id")
-  addedBy   User?   @relation("DisputeEvidenceAdded", fields: [addedById], references: [id])
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  @@unique([disputeId, documentId])
-  @@index([disputeId])
-  @@index([documentId])
-  @@map("dispute_evidence")
+  @@index([paymentId, createdAt], map: "payment_refund_requests_payment_idx")
+  @@map("payment_refund_requests")
 }

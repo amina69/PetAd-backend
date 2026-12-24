@@ -3325,6 +3325,111 @@
         ]
       }
     },
+    "/api/v1/admin/reviews/reports": {
+      "get": {
+        "operationId": "ReviewModerationController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "recent",
+              "type": "string",
+              "enum": [
+                "recent",
+                "highest",
+                "lowest"
+              ]
+            }
+          },
+          {
+            "name": "rating",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 5,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List unresolved review reports (admin only)",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
+    "/api/v1/admin/reviews/{id}/moderation": {
+      "patch": {
+        "operationId": "ReviewModerationController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Hide, restore, or soft-delete a review (admin only)",
+        "tags": [
+          "Reviews"
+        ]
+      }
+    },
     "/api/v1/payments/quote": {
       "post": {
         "description": "Snapshots the current platform fee rate against an amount expressed in integer minor units. Quotes expire after 15 minutes and can be paid once.",
@@ -3396,6 +3501,26 @@
         "operationId": "PaymentsController_listPayments",
         "parameters": [
           {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First UTC calendar day, inclusive (YYYY-MM-DD).",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last UTC calendar day, inclusive (YYYY-MM-DD).",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -3441,7 +3566,7 @@
             "JWT-auth": []
           }
         ],
-        "summary": "List the current user’s payments",
+        "summary": "List own payments (admins can list all payments)",
         "tags": [
           "payments"
         ]
@@ -3691,6 +3816,121 @@
           }
         ],
         "summary": "Download a receipt PDF using a signed URL",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/refund-request": {
+      "post": {
+        "operationId": "RefundRequestsController_request",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRefundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Request a refund on your payment",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/refund-requests": {
+      "get": {
+        "operationId": "RefundRequestsController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Read refund requests and decision reasons for your payment",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/refund-requests/{requestId}/decision": {
+      "post": {
+        "operationId": "RefundRequestsController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideRefundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Record a refund decision without moving funds",
         "tags": [
           "payments"
         ]
@@ -5895,6 +6135,10 @@
           "reason"
         ]
       },
+      "ReviewDecisionDto": {
+        "type": "object",
+        "properties": {}
+      },
       "CreateQuoteDto": {
         "type": "object",
         "properties": {
@@ -5985,6 +6229,44 @@
         },
         "required": [
           "amountMinor"
+        ]
+      },
+      "RequestRefundDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "DecideRefundDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "partial",
+              "deny"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "amountMinor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "reason"
         ]
       },
       "EvaluatedFlagsDto": {

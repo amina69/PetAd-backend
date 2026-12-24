@@ -53,6 +53,7 @@ export function approvalReducer(
     case EventType.DOCUMENT_REJECTED:
     case EventType.DISPUTE_EVIDENCE_ADDED:
     case EventType.REVIEW_CREATED:
+    case EventType.REVIEW_MODERATED:
       return state;
     default: {
       const _exhaustiveCheck: never = event.eventType;

@@ -937,7 +937,7 @@ describe('PaymentsService', () => {
     it('returns a page and a cursor when more rows exist', async () => {
       prisma.payment.findMany.mockResolvedValue([row(0), row(1), row(2)]);
 
-      const page = await service.listPayments('user-1', { limit: 2 });
+      const page = await service.listPayments(actor, { limit: 2 });
 
       expect(page.data).toHaveLength(2);
       expect(page.nextCursor).toBeTruthy();
@@ -948,10 +948,10 @@ describe('PaymentsService', () => {
 
     it('round-trips the cursor and applies the status filter', async () => {
       prisma.payment.findMany.mockResolvedValueOnce([row(0), row(1)]);
-      const first = await service.listPayments('user-1', { limit: 1 });
+      const first = await service.listPayments(actor, { limit: 1 });
 
       prisma.payment.findMany.mockResolvedValueOnce([row(2)]);
-      await service.listPayments('user-1', {
+      await service.listPayments(actor, {
         limit: 1,
         cursor: first.nextCursor ?? undefined,
         status: PaymentStatus.PAID,
@@ -969,27 +969,83 @@ describe('PaymentsService', () => {
     it('returns no cursor when the page is complete', async () => {
       prisma.payment.findMany.mockResolvedValue([row(0)]);
 
-      const page = await service.listPayments('user-1', { limit: 10 });
+      const page = await service.listPayments(actor, { limit: 10 });
 
       expect(page.nextCursor).toBeNull();
     });
 
     it('rejects malformed cursors', async () => {
       await expect(
-        service.listPayments('user-1', { cursor: 'not-a-cursor' }),
+        service.listPayments(actor, { cursor: 'not-a-cursor' }),
       ).rejects.toBeInstanceOf(BadRequestException);
 
       const malformed = Buffer.from(
         JSON.stringify({ createdAt: 'nope' }),
       ).toString('base64url');
       await expect(
-        service.listPayments('user-1', { cursor: malformed }),
+        service.listPayments(actor, { cursor: malformed }),
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('scopes non-admin listings and combines payment filters with inclusive UTC dates', async () => {
+      prisma.payment.findMany.mockResolvedValue([]);
+      await service.listPayments(actor, {
+        from: '2026-12-01',
+        to: '2026-12-03',
+      });
+      const call = callArg<{ where: { userId?: string; createdAt?: object } }>(
+        prisma.payment.findMany,
+      );
+      expect(call.where).toEqual({
+        userId: actor.userId,
+        createdAt: {
+          gte: new Date('2026-12-01T00:00:00Z'),
+          lt: new Date('2026-12-04T00:00:00Z'),
+        },
+      });
+      await service.listPayments({ userId: 'admin-1', role: 'ADMIN' }, {});
+      const admin = callArg<{ where: { userId?: string } }>(
+        prisma.payment.findMany,
+        1,
+      );
+      expect(admin.where).not.toHaveProperty('userId');
+    });
+
+    it('rejects impossible or inverted date ranges without querying payments', async () => {
+      await expect(
+        service.listPayments(actor, { from: '2026-02-30' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.listPayments(actor, { from: '2026-12-04', to: '2026-12-03' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.payment.findMany).not.toHaveBeenCalled();
+    });
+
+    it('returns integer money and derives refundability from status and cap', async () => {
+      prisma.payment.findMany.mockResolvedValue([
+        makePayment({
+          purpose: PaymentPurpose.FEE,
+          status: PaymentStatus.PAID,
+          amountMinor: 9007199254740993n,
+        }),
+        makePayment({
+          purpose: PaymentPurpose.TOPUP,
+          status: PaymentStatus.PAID,
+          amountMinor: 1000n,
+          refundedAmountMinor: 800n,
+        }),
+      ]);
+      const result = await service.listPayments(actor, {});
+      expect(result.data[0].money).toEqual({
+        amountMinor: '9007199254740993',
+        currency: 'XLM',
+      });
+      expect(result.data.map((row) => row.refundable)).toEqual([false, true]);
     });
 
     it('defaults the page size', async () => {
       prisma.payment.findMany.mockResolvedValue([]);
-      await service.listPayments('user-1', {});
+      await service.listPayments(actor, {});
       expect(prisma.payment.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ take: 26 }),
       );

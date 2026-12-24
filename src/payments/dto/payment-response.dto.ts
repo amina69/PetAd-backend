@@ -1,3 +1,5 @@
+import { PaymentStatus } from '@prisma/client';
+import { computeRefundCap } from '../settlement';
 import type {
   Payment,
   PaymentLine,
@@ -53,6 +55,11 @@ export interface ReceiptSummaryView {
   issuedAt: string;
 }
 
+export interface PaymentMoney {
+  amountMinor: string;
+  currency: string;
+}
+
 export interface PaymentView {
   id: string;
   userId: string;
@@ -80,8 +87,14 @@ export interface PaymentView {
   receipt?: ReceiptSummaryView | null;
 }
 
+export interface PaymentReadView extends PaymentView {
+  money: PaymentMoney;
+  refundable: boolean;
+  relatedEntity: { type: 'adoption' | 'custody' | 'escrow'; id: string } | null;
+}
+
 export interface PaymentPageView {
-  data: PaymentView[];
+  data: PaymentReadView[];
   nextCursor: string | null;
 }
 
@@ -182,4 +195,27 @@ export function mapPayment(payment: PaymentWithRelations): PaymentView {
   }
 
   return view;
+}
+
+export function mapPaymentRead(payment: PaymentWithRelations): PaymentReadView {
+  const refundable =
+    (payment.status === PaymentStatus.PAID ||
+      payment.status === PaymentStatus.PARTIALLY_REFUNDED) &&
+    computeRefundCap(payment) > 0n;
+  const relatedEntity: PaymentReadView['relatedEntity'] = payment.adoptionId
+    ? { type: 'adoption', id: payment.adoptionId }
+    : payment.custodyId
+      ? { type: 'custody', id: payment.custodyId }
+      : payment.escrowId
+        ? { type: 'escrow', id: payment.escrowId }
+        : null;
+  return {
+    ...mapPayment(payment),
+    money: {
+      amountMinor: payment.amountMinor.toString(),
+      currency: payment.currency,
+    },
+    refundable,
+    relatedEntity,
+  };
 }
