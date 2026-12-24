@@ -125,7 +125,9 @@ export class DisputeEvidenceService {
     // Attachments are immutable once the dispute is under review: new entries
     // are still recorded, but only as additional evidence rows.
     const created = await this.prisma.$transaction(async (tx) => {
-      const rows = [];
+      const rows: Awaited<
+        ReturnType<typeof tx.disputeEvidence.create>
+      >[] = [];
       for (const document of documents) {
         const row = await tx.disputeEvidence.create({
           data: {
@@ -218,5 +220,3 @@ export class DisputeEvidenceService {
     return [];
   }
 }
-EOF
-echo done

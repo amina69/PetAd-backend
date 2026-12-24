@@ -10,5 +10,3 @@ import { DisputeEvidenceService } from './dispute-evidence.service';
   exports: [DisputeEvidenceService],
 })
 export class DisputesModule {}
-EOF
-echo done

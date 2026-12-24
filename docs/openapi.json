@@ -5608,7 +5608,8 @@
               "ADOPTION",
               "CUSTODY",
               "ESCROW",
-              "REVIEW"
+              "REVIEW",
+              "DISPUTE"
             ]
           },
           "eventsProcessed": {
@@ -6132,6 +6133,88 @@
             "maxLength": 500
           }
         }
+      },
+      "CreateConversationDto": {
+        "type": "object",
+        "properties": {
+          "petId": {
+            "type": "string",
+            "description": "Pet the conversation is about"
+          },
+          "participantId": {
+            "type": "string",
+            "description": "Other participant user id"
+          },
+          "userId": {
+            "type": "string",
+            "description": "Alias for participantId"
+          },
+          "recipientId": {
+            "type": "string",
+            "description": "Alias for participantId"
+          }
+        },
+        "required": [
+          "petId"
+        ]
+      },
+      "SendMessageDto": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "attachmentIds": {
+            "description": "Up to 3 document ids owned by the sender",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attachments": {
+            "description": "Alias for attachmentIds",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "MarkReadDto": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "description": "Last read message id"
+          },
+          "lastReadMessageId": {
+            "type": "string",
+            "description": "Alias for messageId"
+          }
+        }
+      },
+      "ReportConversationDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why the conversation is being reported",
+            "maxLength": 100
+          },
+          "details": {
+            "type": "string",
+            "description": "Optional extra details for the moderator",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "reason"
+        ]
       },
       "DisputeDto": {
         "type": "object",

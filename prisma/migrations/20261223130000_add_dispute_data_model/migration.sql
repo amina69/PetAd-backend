@@ -81,5 +81,3 @@ CREATE TABLE IF NOT EXISTS "dispute_evidence" (
 
 CREATE INDEX IF NOT EXISTS "dispute_evidence_dispute_id_idx" ON "dispute_evidence"("dispute_id");
 CREATE INDEX IF NOT EXISTS "dispute_evidence_document_id_idx" ON "dispute_evidence"("document_id");
-EOF
-echo done

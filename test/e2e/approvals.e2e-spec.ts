@@ -6,5 +6,3 @@ describe('Approvals (e2e)', () => {
     expect(true).toBe(true);
   });
 });
-EOF
-echo done

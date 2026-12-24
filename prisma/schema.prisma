@@ -378,6 +378,7 @@ model User {
   disputesFiled      Dispute[]        @relation("DisputesFiled")
   disputesResolved   Dispute[]        @relation("DisputesResolved")
   disputeComments    DisputeComment[] @relation("DisputeComments")
+  disputeEvidenceAdded DisputeEvidence[] @relation("DisputeEvidenceAdded")
 
   blocksMade               Block[]                   @relation("BlocksMade")
   blocksReceived           Block[]                   @relation("BlocksReceived")
