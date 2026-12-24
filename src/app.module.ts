@@ -33,6 +33,8 @@ import { PaymentsModule } from './payments/payments.module';
 import { FlagsModule } from './flags/flags.module';
 import { configuration } from './config/configuration';
 import { MetricsModule } from './metrics/metrics.module';
+import { MessagingModule } from './messaging/messaging.module';
+import { DisputesModule } from './disputes/disputes.module';
 
 @Module({
   imports: [
@@ -78,6 +80,8 @@ import { MetricsModule } from './metrics/metrics.module';
     ReviewsModule,
     PaymentsModule,
     FlagsModule,
+    MessagingModule,
+    DisputesModule,
   ],
 
   controllers: [AppController],

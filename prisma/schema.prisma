@@ -88,6 +88,19 @@ enum EscrowStatus {
   DISPUTED
 }
 
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+}
+
+enum DisputeReason {
+  PET_CONDITION
+  CUSTODY_VIOLATION
+  PAYMENT_ISSUE
+  OTHER
+}
+
 enum EventEntityType {
   USER
   PET
@@ -95,6 +108,7 @@ enum EventEntityType {
   CUSTODY
   ESCROW
   REVIEW
+  DISPUTE
 }
 
 enum EventType {
@@ -113,6 +127,7 @@ enum EventType {
   ADOPTION_ESCROW_FUNDED
   DISPUTE_OPENED
   DISPUTE_RESOLVED
+  DISPUTE_EVIDENCE_ADDED
   CUSTODY_CREATED
   CUSTODY_STARTED
   CUSTODY_COMPLETED
@@ -128,6 +143,7 @@ enum EventType {
   DISPUTE_RESOLVED_IN_FAVOUR
   DISPUTE_RESOLVED_AGAINST
   DOCUMENT_VERIFIED
+  DOCUMENT_REJECTED
   REVIEW_CREATED
   REVIEW_MODERATED
   TRUST_SCORE_UPDATED
@@ -248,6 +264,38 @@ enum DocumentVerificationStatus {
   REJECTED
 }
 
+enum DocumentKind {
+  ID
+  PROOF_OF_ADDRESS
+  VACCINATION
+  EVIDENCE
+  MESSAGE_ATTACHMENT
+  OTHER
+}
+
+enum DocumentEntityType {
+  ADOPTION
+  CUSTODY
+  DISPUTE
+  MESSAGE
+  HEALTH_RECORD
+  PROFILE
+  OTHER
+}
+
+enum ReportTargetType {
+  CONVERSATION
+  MESSAGE
+  USER
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
 // ─── Models ──────────────────────────────────────────────
 
 model Session {
@@ -329,6 +377,19 @@ model User {
   reviewResponses    ReviewResponse[] @relation("ReviewResponses")
   reviewReports      ReviewReport[]   @relation("ReviewReports")
 
+  disputesFiled      Dispute[]        @relation("DisputesFiled")
+  disputesResolved   Dispute[]        @relation("DisputesResolved")
+  disputeComments    DisputeComment[] @relation("DisputeComments")
+  disputeEvidenceAdded DisputeEvidence[] @relation("DisputeEvidenceAdded")
+
+  blocksMade               Block[]                   @relation("BlocksMade")
+  blocksReceived           Block[]                   @relation("BlocksReceived")
+  reportsMade              Report[]                  @relation("ReportsMade")
+  conversationsAsOne       Conversation[]            @relation("ConversationParticipantOne")
+  conversationsAsTwo       Conversation[]            @relation("ConversationParticipantTwo")
+  conversationParticipants ConversationParticipant[]
+  messagesSent             Message[]
+
   @@index([status])
   @@index([createdAt])
   @@map("users")
@@ -391,8 +452,9 @@ model Pet {
   archivedAt    DateTime? @map("archived_at")
   archiveReason String?   @map("archive_reason")
 
-  adoptions Adoption[]
-  custodies Custody[]
+  adoptions     Adoption[]
+  custodies     Custody[]
+  conversations Conversation[]
 
   @@index([species])
   @@index([status])
@@ -422,6 +484,7 @@ model Adoption {
   documents Document[]
   reviews   Review[]
   payments  Payment[]
+  disputes  Dispute[]
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
 
@@ -452,6 +515,7 @@ model Custody {
 
   reviews  Review[]
   payments Payment[]
+  disputes Dispute[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -488,6 +552,7 @@ model Escrow {
   adoption Adoption?
   custody  Custody?
   payments Payment[]
+  disputes Dispute[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -674,19 +739,41 @@ model Document {
   mimeType     String
   size         Int
   uploadedById String
-  adoptionId   String
+  // Retained and populated for adoption documents so existing queries keep
+  // working. Optional so a document can belong to custody, disputes, messages,
+  // health records or profiles instead.
+  adoptionId   String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  // Generalised owner. `entityType` + `entityId` are validated in the service;
+  // existing adoption rows are backfilled to ADOPTION / adoptionId.
+  entityType DocumentEntityType @default(ADOPTION)
+  entityId   String?
+
+  kind            DocumentKind              @default(OTHER)
+  status          DocumentVerificationStatus @default(PENDING)
+  rejectionReason String?
+  sha256          String?
+  deletedAt       DateTime?
 
   verificationStatus DocumentVerificationStatus @default(PENDING)
   verifiedAt         DateTime?
   verifiedById       String?
   verificationReason String?
 
-  uploadedBy User     @relation(fields: [uploadedById], references: [id])
-  adoption   Adoption @relation(fields: [adoptionId], references: [id])
+  uploadedBy         User                @relation(fields: [uploadedById], references: [id])
+  adoption           Adoption?           @relation(fields: [adoptionId], references: [id])
+  messageAttachments MessageAttachment[]
+  disputeEvidence    DisputeEvidence[]
 
   @@index([verificationStatus])
+  @@index([status])
+  @@index([kind])
+  @@index([entityType, entityId])
+  @@index([deletedAt])
+  @@index([uploadedById])
+  @@index([adoptionId])
   @@map("documents")
 }
 

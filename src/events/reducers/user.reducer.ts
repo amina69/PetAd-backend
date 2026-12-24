@@ -66,6 +66,8 @@ export function userReducer(
     case EventType.DISPUTE_RESOLVED_IN_FAVOUR:
     case EventType.DISPUTE_RESOLVED_AGAINST:
     case EventType.DOCUMENT_VERIFIED:
+    case EventType.DOCUMENT_REJECTED:
+    case EventType.DISPUTE_EVIDENCE_ADDED:
     case EventType.REVIEW_CREATED:
     case EventType.REVIEW_MODERATED:
       return state;
