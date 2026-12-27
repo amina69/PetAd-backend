@@ -224,7 +224,7 @@ export class DocumentsService {
     }
 
     const createdDocuments = await this.prisma.$transaction(async (tx) => {
-      const docs = [];
+      const docs: Awaited<ReturnType<typeof tx.document.create>>[] = [];
       for (const docData of uploadedResults) {
         const newDoc = await tx.document.create({
           data: {
