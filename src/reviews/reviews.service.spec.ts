@@ -48,7 +48,7 @@ describe('ReviewsService', () => {
         groupBy: jest.fn().mockResolvedValue([]),
       },
       reviewResponse: { create: jest.fn() },
-      reviewReport: { create: jest.fn() },
+      reviewReport: { create: jest.fn(), findUniqueOrThrow: jest.fn() },
       user: {
         findUnique: jest.fn().mockResolvedValue({
           id: 'subject-1',
@@ -134,6 +134,37 @@ describe('ReviewsService', () => {
     expect(trustProjection.processSourceEvent).toHaveBeenCalledWith('event-1');
   });
 
+  it('returns the original report on a duplicate without a second record', async () => {
+    const { service, prisma } = buildService();
+    prisma.review.findUnique.mockResolvedValue({
+      id: 'review-1',
+      reviewerId: 'reviewer-1',
+      visibility: 'VISIBLE',
+    });
+    prisma.reviewReport.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('duplicate', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    prisma.reviewReport.findUniqueOrThrow.mockResolvedValue({
+      id: 'existing-report',
+    });
+    await expect(
+      service.report('review-1', 'other-user', { reason: 'SPAM' }),
+    ).resolves.toEqual({ id: 'existing-report' });
+    expect(prisma.reviewReport.findUniqueOrThrow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          reviewId_reporterId: {
+            reviewId: 'review-1',
+            reporterId: 'other-user',
+          },
+        },
+      }),
+    );
+  });
+
   it('returns a rating summary with distribution', async () => {
     const { service, prisma } = buildService();
     prisma.review.groupBy.mockResolvedValue([
@@ -147,6 +178,11 @@ describe('ReviewsService', () => {
       sort: 'recent',
     });
 
+    expect(prisma.review.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { subjectId: 'subject-1', visibility: 'VISIBLE' },
+      }),
+    );
     expect(result.summary).toEqual({
       average: 4.8,
       count: 4,

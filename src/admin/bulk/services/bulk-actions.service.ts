@@ -114,6 +114,7 @@ export class BulkActionsService {
           await this.prisma.document.update({
             where: { id },
             data: {
+              status: DocumentVerificationStatus.VERIFIED,
               verificationStatus: DocumentVerificationStatus.VERIFIED,
               verifiedAt: new Date(),
               verifiedById: actorId,

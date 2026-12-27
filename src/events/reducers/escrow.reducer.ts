@@ -72,7 +72,9 @@ export function escrowReducer(
     case EventType.APPROVAL_REJECTED:
     case EventType.APPROVAL_EXPIRED:
     case EventType.APPROVAL_REASSIGNED:
+    case EventType.DOCUMENT_REJECTED:
     case EventType.REVIEW_CREATED:
+    case EventType.REVIEW_MODERATED:
       return state;
     default: {
       const _exhaustiveCheck: never = event.eventType;

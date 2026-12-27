@@ -41,8 +41,10 @@ import {
 import { CreateQuoteDto } from './dto/create-quote.dto';
 import {
   mapPayment,
+  mapPaymentRead,
   mapQuote,
   PaymentPageView,
+  PaymentReadView,
   PaymentView,
   PaymentWithRelations,
   QuoteView,
@@ -469,25 +471,38 @@ export class PaymentsService {
   async getPayment(
     actor: { userId: string; role: string },
     paymentId: string,
-  ): Promise<PaymentView> {
+  ): Promise<PaymentReadView> {
     const payment = await this.loadOwnedPayment(actor, paymentId);
     const detailed = await this.prisma.payment.findUniqueOrThrow({
       where: { id: payment.id },
       include: paymentInclude,
     });
-    return mapPayment(detailed);
+    return mapPaymentRead(detailed);
   }
 
   async listPayments(
-    userId: string,
+    actor: { userId: string; role: string },
     query: ListPaymentsQueryDto,
   ): Promise<PaymentPageView> {
     const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
     const cursor = this.decodeCursor(query.cursor);
+    const from = this.parsePaymentDay(query.from);
+    const to = this.parsePaymentDay(query.to);
+    if (from && to && from > to) {
+      throw new BadRequestException('from must be on or before to');
+    }
 
     const payments = await this.prisma.payment.findMany({
       where: {
-        userId,
+        ...(actor.role === 'ADMIN' ? {} : { userId: actor.userId }),
+        ...(from || to
+          ? {
+              createdAt: {
+                ...(from ? { gte: from } : {}),
+                ...(to ? { lt: new Date(to.getTime() + 86_400_000) } : {}),
+              },
+            }
+          : {}),
         ...(query.status ? { status: query.status } : {}),
         ...(cursor
           ? {
@@ -509,7 +524,7 @@ export class PaymentsService {
       : null;
 
     return {
-      data: page.map((payment) => mapPayment(payment)),
+      data: page.map(mapPaymentRead),
       nextCursor,
     };
   }
@@ -845,6 +860,23 @@ export class PaymentsService {
         payload,
       },
     });
+  }
+
+  private parsePaymentDay(value?: string): Date | undefined {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new BadRequestException(
+        'Dates must be UTC calendar days (YYYY-MM-DD)',
+      );
+    }
+    const day = new Date(value + 'T00:00:00.000Z');
+    if (
+      !Number.isFinite(day.getTime()) ||
+      day.toISOString().slice(0, 10) !== value
+    ) {
+      throw new BadRequestException('Dates must be valid UTC calendar days');
+    }
+    return day;
   }
 
   private encodeCursor(payment: Payment): string {

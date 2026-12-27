@@ -14,12 +14,6 @@ export interface ApprovalReplayEvent {
 
 const DEFAULT_APPROVAL_STATUS: ApprovalStatus = 'PENDING';
 
-/**
- * Replays an array of approval events to compute the final approval status.
- *
- * APPROVAL_REASSIGNED does not change status — it only updates the assignee
- * recorded in the event payload.
- */
 export function approvalReducer(
   events: { eventType: string; payload?: Record<string, unknown> }[],
 ): ApprovalStatus;
@@ -53,7 +47,6 @@ export function approvalReducer(
           status = 'EXPIRED';
           break;
         case 'APPROVAL_REASSIGNED':
-          // Reassignment keeps the current status; payload carries newAssigneeId
           break;
         default:
           break;
@@ -63,6 +56,5 @@ export function approvalReducer(
     return status;
   }
 
-  // Legacy (state, event) shape used by the event-replay fixture.
   return arg1;
 }
