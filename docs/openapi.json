@@ -5061,7 +5061,8 @@
               "ADOPTION",
               "CUSTODY",
               "ESCROW",
-              "REVIEW"
+              "REVIEW",
+              "DISPUTE"
             ]
           },
           "eventsProcessed": {
