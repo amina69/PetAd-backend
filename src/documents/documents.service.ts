@@ -3,16 +3,31 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
+import {
+  DocumentEntityType,
+  DocumentKind,
+  DocumentVerificationStatus,
+  EventEntityType,
+  EventType,
+  Prisma,
+  UserRole,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
-import { UserRole } from '@prisma/client';
-import {
-  assertSupportedDocument,
-  safePathSegment,
-  sanitizeFileName,
-} from '../common/pipes';
+import { safePathSegment } from '../common/pipes';
 import { EventsService } from '../events/events.service';
+import { UploadService } from './upload.service';
+import { UploadKind } from './validators/upload-rules';
+
+export interface CreateDocumentInput {
+  file: Express.Multer.File;
+  kind?: DocumentKind;
+  entityType?: DocumentEntityType;
+  entityId?: string | null;
+  adoptionId?: string | null;
+}
 
 @Injectable()
 export class DocumentsService {
@@ -20,12 +35,20 @@ export class DocumentsService {
     private readonly prisma: PrismaService,
     private readonly cloudinary: CloudinaryService,
     private readonly eventsService: EventsService,
+    @Optional() private uploadService?: UploadService,
   ) {}
 
+  private uploader(): UploadService {
+    if (!this.uploadService) {
+      this.uploadService = new UploadService();
+    }
+    return this.uploadService;
+  }
+
   async findAll(status?: string) {
-    const where: any = {};
+    const where: Prisma.DocumentWhereInput = { deletedAt: null };
     if (status) {
-      where.status = status;
+      where.status = status as DocumentVerificationStatus;
     }
     return this.prisma.document.findMany({
       where,
@@ -48,7 +71,7 @@ export class DocumentsService {
       },
     });
 
-    if (!document) {
+    if (!document || document.deletedAt) {
       throw new NotFoundException('Document not found');
     }
 
@@ -58,25 +81,37 @@ export class DocumentsService {
   async verifyDocument(documentId: string, adminId: string) {
     const doc = await this.prisma.document.findUnique({
       where: { id: documentId },
-      include: { adoption: true },
     });
 
-    if (!doc) {
+    if (!doc || doc.deletedAt) {
       throw new NotFoundException('Document not found');
     }
 
     const updated = await this.prisma.document.update({
       where: { id: documentId },
-      data: { status: 'VERIFIED' } as any,
+      data: {
+        status: DocumentVerificationStatus.VERIFIED,
+        verificationStatus: DocumentVerificationStatus.VERIFIED,
+        rejectionReason: null,
+        verificationReason: null,
+        verifiedAt: new Date(),
+        verifiedById: adminId,
+      },
     });
 
-    await this.eventsService.logEvent({
-      entityType: 'ADOPTION' as any,
-      entityId: doc.adoptionId,
-      eventType: 'DOCUMENT_VERIFIED' as any,
-      actorId: adminId,
-      payload: { documentId, verifiedBy: adminId, action: 'DOCUMENT_VERIFIED' },
-    });
+    if (doc.adoptionId) {
+      await this.eventsService.logEvent({
+        entityType: EventEntityType.ADOPTION,
+        entityId: doc.adoptionId,
+        eventType: EventType.DOCUMENT_VERIFIED,
+        actorId: adminId,
+        payload: {
+          documentId,
+          verifiedBy: adminId,
+          action: 'DOCUMENT_VERIFIED',
+        },
+      });
+    }
 
     return updated;
   }
@@ -88,34 +123,53 @@ export class DocumentsService {
 
     const doc = await this.prisma.document.findUnique({
       where: { id: documentId },
-      include: { adoption: true },
     });
 
-    if (!doc) {
+    if (!doc || doc.deletedAt) {
       throw new NotFoundException('Document not found');
     }
 
+    const trimmedReason = reason.trim();
     const updated = await this.prisma.document.update({
       where: { id: documentId },
-      data: { status: 'REJECTED', rejectionReason: reason } as any,
+      data: {
+        status: DocumentVerificationStatus.REJECTED,
+        verificationStatus: DocumentVerificationStatus.REJECTED,
+        rejectionReason: trimmedReason,
+        verificationReason: trimmedReason,
+        verifiedAt: new Date(),
+        verifiedById: adminId,
+      },
     });
 
-    await this.eventsService.logEvent({
-      entityType: 'ADOPTION' as any,
-      entityId: doc.adoptionId,
-      eventType: 'DOCUMENT_REJECTED' as any,
-      actorId: adminId,
-      payload: { documentId, reason, rejectedBy: adminId, action: 'DOCUMENT_REJECTED' },
-    });
+    if (doc.adoptionId) {
+      await this.eventsService.logEvent({
+        entityType: EventEntityType.ADOPTION,
+        entityId: doc.adoptionId,
+        eventType: EventType.DOCUMENT_REJECTED,
+        actorId: adminId,
+        payload: {
+          documentId,
+          reason: trimmedReason,
+          rejectedBy: adminId,
+          action: 'DOCUMENT_REJECTED',
+        },
+      });
+    }
 
     return updated;
   }
 
+  /**
+   * Uploads adoption documents. All files are content-validated before any
+   * asset is stored, and every document remains linked to its adoption.
+   */
   async uploadDocuments(
     adoptionId: string,
     userId: string,
     userRole: UserRole,
     files: Express.Multer.File[],
+    kind: UploadKind = 'document',
   ) {
     if (!files || files.length === 0) {
       throw new BadRequestException('At least one document is required');
@@ -123,7 +177,6 @@ export class DocumentsService {
 
     const adoption = await this.prisma.adoption.findUnique({
       where: { id: adoptionId },
-      include: { documents: true },
     });
 
     if (!adoption) {
@@ -141,9 +194,8 @@ export class DocumentsService {
       );
     }
 
-    const hasVerified = adoption.documents.some((d: any) => d.status === 'VERIFIED');
-    const existingVersion = adoption.documents.length > 0 ? Math.max(...adoption.documents.map((d: any) => d.version || 1)) : 0;
-    const newVersion = hasVerified ? existingVersion + 1 : (adoption.documents.length > 0 ? existingVersion : 1);
+    // Validate the whole batch before storing anything.
+    const validated = this.uploader().validateFiles(files, kind);
 
     const uploadedResults: {
       fileName: string;
@@ -151,35 +203,39 @@ export class DocumentsService {
       publicId: string;
       mimeType: string;
       size: number;
+      sha256: string;
+      kind: DocumentKind;
     }[] = [];
 
-    for (const file of files) {
-      assertSupportedDocument(file);
-      const result = await this.cloudinary.uploadDocument(
-        file.buffer,
-        `adoptions/${safePathSegment(adoptionId)}`,
-      );
-
+    const folder = `documents/adoptions/${safePathSegment(adoptionId)}`;
+    for (const file of validated) {
+      const result = await this.cloudinary.uploadDocument(file.buffer, folder);
       uploadedResults.push({
-        fileName: sanitizeFileName(file.originalname),
+        fileName: file.fileName,
         fileUrl: result.secure_url,
         publicId: result.public_id,
-        mimeType: file.mimetype,
+        mimeType: file.mimeType,
         size: file.size,
+        sha256: file.sha256,
+        kind: (Object.values(DocumentKind) as string[]).includes(kind)
+          ? (kind as DocumentKind)
+          : DocumentKind.OTHER,
       });
     }
 
     const createdDocuments = await this.prisma.$transaction(async (tx) => {
-      const docs: any[] = [];
+      const docs: Awaited<ReturnType<typeof tx.document.create>>[] = [];
       for (const docData of uploadedResults) {
         const newDoc = await tx.document.create({
           data: {
             ...docData,
             uploadedById: userId,
             adoptionId,
-            status: 'PENDING',
-            version: newVersion,
-          } as any,
+            entityType: DocumentEntityType.ADOPTION,
+            entityId: adoptionId,
+            status: DocumentVerificationStatus.PENDING,
+            verificationStatus: DocumentVerificationStatus.PENDING,
+          },
         });
         docs.push(newDoc);
       }
@@ -190,5 +246,120 @@ export class DocumentsService {
       message: 'Documents uploaded successfully',
       documents: createdDocuments,
     };
+  }
+
+  /**
+   * Creates a document owned by any supported entity. Used by custody,
+   * dispute, message attachment and profile uploads, none of which require an
+   * adoption. The polymorphic link is validated here before storing.
+   */
+  async createDocument(userId: string, input: CreateDocumentInput) {
+    const entityType = input.entityType ?? DocumentEntityType.OTHER;
+    const entityId = input.entityId ?? null;
+    const kind = input.kind ?? DocumentKind.OTHER;
+
+    await this.assertDocumentEntity(entityType, entityId);
+
+    let adoptionId: string | null = input.adoptionId ?? null;
+    if (entityType === DocumentEntityType.ADOPTION) {
+      adoptionId = entityId;
+    }
+    if (adoptionId) {
+      const adoption = await this.prisma.adoption.findUnique({
+        where: { id: adoptionId },
+        select: { id: true },
+      });
+      if (!adoption) {
+        throw new NotFoundException('Adoption not found');
+      }
+    }
+
+    const validated = this.uploader().validateFile(input.file, kind);
+    const folder = `documents/${safePathSegment(entityType.toLowerCase())}/${
+      entityId ? safePathSegment(entityId) : 'unlinked'
+    }`;
+    const result = await this.cloudinary.uploadDocument(
+      validated.buffer,
+      folder,
+    );
+
+    return this.prisma.document.create({
+      data: {
+        fileName: validated.fileName,
+        fileUrl: result.secure_url,
+        publicId: result.public_id,
+        mimeType: validated.mimeType,
+        size: validated.size,
+        sha256: validated.sha256,
+        uploadedById: userId,
+        adoptionId,
+        entityType,
+        entityId,
+        kind,
+        status: DocumentVerificationStatus.PENDING,
+        verificationStatus: DocumentVerificationStatus.PENDING,
+      },
+    });
+  }
+
+  /**
+   * Validates the polymorphic owner reference. Known entity types must point
+   * at an existing row; `OTHER` may be unlinked.
+   */
+  async assertDocumentEntity(
+    entityType: DocumentEntityType,
+    entityId: string | null,
+  ): Promise<void> {
+    if (entityType === DocumentEntityType.OTHER) {
+      return;
+    }
+
+    if (!entityId || !entityId.trim()) {
+      throw new BadRequestException(
+        `entityId is required for entityType ${entityType}`,
+      );
+    }
+
+    switch (entityType) {
+      case DocumentEntityType.ADOPTION: {
+        const adoption = await this.prisma.adoption.findUnique({
+          where: { id: entityId },
+          select: { id: true },
+        });
+        if (!adoption) throw new NotFoundException('Adoption not found');
+        return;
+      }
+      case DocumentEntityType.CUSTODY: {
+        const custody = await this.prisma.custody.findUnique({
+          where: { id: entityId },
+          select: { id: true },
+        });
+        if (!custody) throw new NotFoundException('Custody not found');
+        return;
+      }
+      case DocumentEntityType.MESSAGE: {
+        const message = await this.prisma.message.findUnique({
+          where: { id: entityId },
+          select: { id: true },
+        });
+        if (!message) throw new NotFoundException('Message not found');
+        return;
+      }
+      case DocumentEntityType.PROFILE: {
+        const user = await this.prisma.user.findUnique({
+          where: { id: entityId },
+          select: { id: true },
+        });
+        if (!user) throw new NotFoundException('User not found');
+        return;
+      }
+      case DocumentEntityType.DISPUTE:
+      case DocumentEntityType.HEALTH_RECORD:
+        // These records live in modules that may not be enabled yet; the id
+        // is still required and sanitised by the storage path above.
+        return;
+      default:
+        throw new BadRequestException('Unsupported document entity type');
+    }
   }
 }

@@ -4117,49 +4117,148 @@
         ]
       }
     },
-    "/api/v1/disputes": {
-      "get": {
-        "operationId": "DisputesController_findAll",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          }
-        ],
-        "summary": "List disputes visible to the authenticated caller",
-        "tags": [
-          "Disputes"
-        ]
-      }
-    },
-    "/api/v1/admin/disputes": {
-      "get": {
-        "operationId": "DisputesController_findAllForAdmin",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          }
-        ],
-        "summary": "List all disputes with admin filters",
-        "tags": [
-          "Disputes"
-        ]
-      }
-    },
-    "/api/v1/admin/disputes/{id}/assign": {
+    "/api/v1/conversations": {
       "post": {
-        "operationId": "DisputesController_assign",
+        "operationId": "MessagingController_createConversation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConversationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Conversation created or returned"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Create or return the conversation for a pet and participant pair",
+        "tags": [
+          "Messaging"
+        ]
+      },
+      "get": {
+        "operationId": "MessagingController_listConversations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Conversations"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List conversations for the current user",
+        "tags": [
+          "Messaging"
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}": {
+      "get": {
+        "operationId": "MessagingController_getConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conversation"
+          },
+          "404": {
+            "description": "Conversation not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Get one conversation (participants only)",
+        "tags": [
+          "Messaging"
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}/messages": {
+      "get": {
+        "operationId": "MessagingController_listMessages",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque message id cursor; returns messages older than it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "description": "Alias for cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of messages"
+          },
+          "404": {
+            "description": "Conversation not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "List messages newest first with cursor pagination",
+        "tags": [
+          "Messaging"
+        ]
+      },
+      "post": {
+        "operationId": "MessagingController_sendMessage",
         "parameters": [
           {
             "name": "id",
@@ -4175,14 +4274,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AssignDisputeDto"
+                "$ref": "#/components/schemas/SendMessageDto"
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": ""
+          "201": {
+            "description": "Message accepted"
+          },
+          "404": {
+            "description": "Conversation not found"
           }
         },
         "security": [
@@ -4190,15 +4292,15 @@
             "JWT-auth": []
           }
         ],
-        "summary": "Assign a dispute to an admin and start review",
+        "summary": "Send a message (30 messages per minute)",
         "tags": [
-          "Disputes"
+          "Messaging"
         ]
       }
     },
-    "/api/v1/admin/disputes/{id}/resolve": {
+    "/api/v1/conversations/{id}/read": {
       "post": {
-        "operationId": "DisputesController_resolve",
+        "operationId": "MessagingController_markRead",
         "parameters": [
           {
             "name": "id",
@@ -4214,14 +4316,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ResolveDisputeDto"
+                "$ref": "#/components/schemas/MarkReadDto"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Read position updated"
+          },
+          "404": {
+            "description": "Conversation not found"
           }
         },
         "security": [
@@ -4229,15 +4334,57 @@
             "JWT-auth": []
           }
         ],
-        "summary": "Resolve a dispute with an outcome and written note",
+        "summary": "Advance the read position and emit a receipt",
         "tags": [
-          "Disputes"
+          "Messaging"
         ]
       }
     },
-    "/api/v1/disputes/{id}/withdraw": {
+    "/api/v1/conversations/{id}/report": {
       "post": {
-        "operationId": "DisputesController_withdraw",
+        "operationId": "MessagingController_reportConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportConversationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Report created"
+          },
+          "404": {
+            "description": "Conversation not found"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Report a conversation with an immutable evidence snapshot",
+        "tags": [
+          "Messaging"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/block": {
+      "post": {
+        "operationId": "MessagingController_blockUser",
         "parameters": [
           {
             "name": "id",
@@ -4250,7 +4397,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "User blocked"
+          },
+          "404": {
+            "description": "User not found"
           }
         },
         "security": [
@@ -4258,98 +4408,9 @@
             "JWT-auth": []
           }
         ],
-        "summary": "Withdraw an open dispute as its filer",
+        "summary": "Block a user (idempotent)",
         "tags": [
-          "Disputes"
-        ]
-      }
-    },
-    "/api/v1/notifications": {
-      "get": {
-        "operationId": "NotificationsController_findAll",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          }
-        ],
-        "summary": "List notifications for the authenticated caller",
-        "tags": [
-          "Notifications"
-        ]
-      }
-    },
-    "/api/v1/notifications/unread-count": {
-      "get": {
-        "operationId": "NotificationsController_unreadCount",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          }
-        ],
-        "summary": "Count unread notifications for the caller",
-        "tags": [
-          "Notifications"
-        ]
-      }
-    },
-    "/api/v1/notifications/read-all": {
-      "post": {
-        "operationId": "NotificationsController_markAllRead",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          }
-        ],
-        "summary": "Mark all unread notifications read in one bulk update",
-        "tags": [
-          "Notifications"
-        ]
-      }
-    },
-    "/api/v1/notifications/{id}/read": {
-      "post": {
-        "operationId": "NotificationsController_markRead",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "JWT-auth": []
-          }
-        ],
-        "summary": "Mark one notification read (idempotent)",
-        "tags": [
-          "Notifications"
+          "Messaging"
         ]
       }
     }
@@ -6355,13 +6416,87 @@
           }
         }
       },
-      "AssignDisputeDto": {
+      "CreateConversationDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "petId": {
+            "type": "string",
+            "description": "Pet the conversation is about"
+          },
+          "participantId": {
+            "type": "string",
+            "description": "Other participant user id"
+          },
+          "userId": {
+            "type": "string",
+            "description": "Alias for participantId"
+          },
+          "recipientId": {
+            "type": "string",
+            "description": "Alias for participantId"
+          }
+        },
+        "required": [
+          "petId"
+        ]
       },
-      "ResolveDisputeDto": {
+      "SendMessageDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "attachmentIds": {
+            "description": "Up to 3 document ids owned by the sender",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attachments": {
+            "description": "Alias for attachmentIds",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "MarkReadDto": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "description": "Last read message id"
+          },
+          "lastReadMessageId": {
+            "type": "string",
+            "description": "Alias for messageId"
+          }
+        }
+      },
+      "ReportConversationDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why the conversation is being reported",
+            "maxLength": 100
+          },
+          "details": {
+            "type": "string",
+            "description": "Optional extra details for the moderator",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "reason"
+        ]
       },
       "DisputeDto": {
         "type": "object",
