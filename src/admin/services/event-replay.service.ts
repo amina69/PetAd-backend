@@ -38,6 +38,7 @@ export interface ReplayAggregateOptions {
  */
 const READ_ONLY_AGGREGATES: ReadonlySet<EventEntityType> = new Set([
   EventEntityType.PET,
+  EventEntityType.APPROVAL,
 ]);
 
 // ─── Reducers ────────────────────────────────────────────────────────────
@@ -126,6 +127,21 @@ const petReducer: Reducer<{ registered?: boolean }> = (state, e) => {
   return state;
 };
 
+const approvalReducer: Reducer<{ status?: string }> = (state, e) => {
+  switch (e.eventType) {
+    case EventType.APPROVAL_REQUESTED:
+      return { ...state, status: 'PENDING' };
+    case EventType.APPROVAL_GRANTED:
+      return { ...state, status: 'GRANTED' };
+    case EventType.APPROVAL_REJECTED:
+      return { ...state, status: 'REJECTED' };
+    case EventType.APPROVAL_EXPIRED:
+      return { ...state, status: 'EXPIRED' };
+    default:
+      return state;
+  }
+};
+
 const REDUCER_BY_ENTITY: Partial<
   Record<EventEntityType, (state: any, e: any) => any>
 > = {
@@ -134,6 +150,7 @@ const REDUCER_BY_ENTITY: Partial<
   [EventEntityType.ESCROW]: escrowReducer,
   [EventEntityType.USER]: userReducer,
   [EventEntityType.PET]: petReducer,
+  [EventEntityType.APPROVAL]: approvalReducer,
 };
 
 /**
@@ -369,6 +386,21 @@ export class EventReplayService {
           select: { id: true },
         });
         return p ? { registered: true } : { registered: false };
+      }
+      case EventEntityType.APPROVAL: {
+        const latest = await prisma.eventLog.findFirst({
+          where: { entityId: aggregateId, entityType: EventEntityType.APPROVAL },
+          orderBy: { createdAt: 'desc' },
+          select: { payload: true },
+        });
+        const payload = latest?.payload;
+        if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+          const status = (payload as Record<string, unknown>).status;
+          if (typeof status === 'string') {
+            return { status };
+          }
+        }
+        return {};
       }
       default:
         return {};

@@ -3876,6 +3876,145 @@
           "admin"
         ]
       }
+    },
+    "/api/v1/approvals/{id}/reassign": {
+      "post": {
+        "operationId": "ApprovalsController_reassign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Approval entity ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignApprovalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approval reassigned successfully"
+          },
+          "422": {
+            "description": "Delegate not authorised (must be ADMIN or SHELTER)"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Reassign an approval to a different delegate (admin only)",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/api/v1/admin/approvals": {
+      "get": {
+        "operationId": "AdminApprovalsController_listQueue",
+        "parameters": [
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "description": "Filter by event type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Filter by approval status (in payload)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "olderThanDays",
+            "required": false,
+            "in": "query",
+            "description": "Only items older than N days",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "assignee",
+            "required": false,
+            "in": "query",
+            "description": "Filter by actorId (assignee)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated approval queue"
+          },
+          "403": {
+            "description": "Forbidden: admin only"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Admin approval queue with risk flags",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/approvals/counts": {
+      "get": {
+        "operationId": "AdminApprovalsController_counts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Event counts grouped by eventType"
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          }
+        ],
+        "summary": "Approval counts for dashboard cards",
+        "tags": [
+          "admin"
+        ]
+      }
     }
   },
   "info": {
@@ -5311,7 +5450,8 @@
               "ADOPTION",
               "CUSTODY",
               "ESCROW",
-              "REVIEW"
+              "REVIEW",
+              "APPROVAL"
             ]
           },
           "eventsProcessed": {
@@ -5835,6 +5975,23 @@
             "maxLength": 500
           }
         }
+      },
+      "ReassignApprovalDto": {
+        "type": "object",
+        "properties": {
+          "newAssigneeId": {
+            "type": "string",
+            "description": "ID of the user to reassign the approval to"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for reassignment"
+          }
+        },
+        "required": [
+          "newAssigneeId",
+          "reason"
+        ]
       },
       "DisputeDto": {
         "type": "object",

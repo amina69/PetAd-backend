@@ -1,5 +1,7 @@
 import { EventType, Prisma } from '@prisma/client';
 
+export type ApprovalStatus = 'PENDING' | 'GRANTED' | 'REJECTED' | 'EXPIRED';
+
 export interface ReplayedApprovalState {
   status?: string;
   approvedBy?: string;
@@ -10,51 +12,57 @@ export interface ApprovalReplayEvent {
   payload: Prisma.JsonValue;
 }
 
+const DEFAULT_APPROVAL_STATUS: ApprovalStatus = 'PENDING';
+
+/**
+ * Replays an array of approval events to compute the final approval status.
+ *
+ * APPROVAL_REASSIGNED does not change status — it only updates the assignee
+ * recorded in the event payload.
+ */
+export function approvalReducer(
+  events: { eventType: string; payload?: Record<string, unknown> }[],
+): ApprovalStatus;
+
 export function approvalReducer(
   state: ReplayedApprovalState,
   event: ApprovalReplayEvent,
-): ReplayedApprovalState {
-  switch (event.eventType) {
-    case EventType.ADOPTION_REQUESTED:
-    case EventType.ADOPTION_APPROVED:
-    case EventType.ADOPTION_REJECTED:
-    case EventType.ADOPTION_COMPLETED:
-    case EventType.ADOPTION_CANCELLED:
-    case EventType.ADOPTION_ESCROW_CREATED:
-    case EventType.ADOPTION_ESCROW_FUNDED:
-    case EventType.DISPUTE_OPENED:
-    case EventType.DISPUTE_RESOLVED:
-    case EventType.PET_REGISTERED:
-    case EventType.PET_LISTED:
-    case EventType.PET_ADOPTED:
-    case EventType.PET_RETURNED:
-    case EventType.PET_CUSTODY_ACTIVE:
-    case EventType.CUSTODY_CREATED:
-    case EventType.PET_CUSTODY_CANCELLED:
-    case EventType.CUSTODY_EXTENDED:
-    case EventType.ESCROW_CREATED:
-    case EventType.ESCROW_FUNDED:
-    case EventType.ESCROW_RELEASED:
-    case EventType.ESCROW_REFUNDED:
-    case EventType.USER_REGISTERED:
-    case EventType.USER_DELETED:
-    case EventType.TRUST_SCORE_UPDATED:
-    case EventType.CUSTODY_STARTED:
-    case EventType.CUSTODY_COMPLETED:
-    case EventType.CUSTODY_RETURNED:
-    case EventType.CUSTODY_VIOLATION:
-    case EventType.CUSTODY_CANCELLED:
-    case EventType.USER_SUSPENDED:
-    case EventType.USER_REINSTATED:
-    case EventType.DISPUTE_OPENED:
-    case EventType.DISPUTE_RESOLVED_IN_FAVOUR:
-    case EventType.DISPUTE_RESOLVED_AGAINST:
-    case EventType.DOCUMENT_VERIFIED:
-    case EventType.REVIEW_CREATED:
-      return state;
-    default: {
-      const _exhaustiveCheck: never = event.eventType;
-      return state;
+): ReplayedApprovalState;
+
+export function approvalReducer(
+  arg1:
+    | { eventType: string; payload?: Record<string, unknown> }[]
+    | ReplayedApprovalState,
+  arg2?: ApprovalReplayEvent,
+): ApprovalStatus | ReplayedApprovalState {
+  if (Array.isArray(arg1)) {
+    let status: ApprovalStatus = DEFAULT_APPROVAL_STATUS;
+
+    for (const event of arg1) {
+      switch (event.eventType) {
+        case 'APPROVAL_REQUESTED':
+          status = 'PENDING';
+          break;
+        case 'APPROVAL_GRANTED':
+          status = 'GRANTED';
+          break;
+        case 'APPROVAL_REJECTED':
+          status = 'REJECTED';
+          break;
+        case 'APPROVAL_EXPIRED':
+          status = 'EXPIRED';
+          break;
+        case 'APPROVAL_REASSIGNED':
+          // Reassignment keeps the current status; payload carries newAssigneeId
+          break;
+        default:
+          break;
+      }
     }
+
+    return status;
   }
+
+  // Legacy (state, event) shape used by the event-replay fixture.
+  return arg1;
 }

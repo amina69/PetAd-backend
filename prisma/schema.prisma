@@ -95,6 +95,12 @@ enum EventEntityType {
   CUSTODY
   ESCROW
   REVIEW
+  APPROVAL
+}
+
+enum ApprovalEvaluationMode {
+  SEQUENTIAL
+  PARALLEL
 }
 
 enum EventType {
@@ -129,6 +135,11 @@ enum EventType {
   DISPUTE_RESOLVED_AGAINST
   DOCUMENT_VERIFIED
   REVIEW_CREATED
+  APPROVAL_REQUESTED
+  APPROVAL_GRANTED
+  APPROVAL_REJECTED
+  APPROVAL_EXPIRED
+  APPROVAL_REASSIGNED
   TRUST_SCORE_UPDATED
   USER_SUSPENDED
   USER_REINSTATED
@@ -1072,4 +1083,18 @@ model Receipt {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@map("receipts")
+}
+
+model ApprovalRule {
+  id             String                 @id @default(uuid())
+  requestType    String                 @unique @map("request_type")
+  requiredGroups String[]               @map("required_groups")
+  quorum         Int                    @default(1)
+  mode           ApprovalEvaluationMode @default(PARALLEL)
+  vetoOnReject   Boolean                @default(false) @map("veto_on_reject")
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+
+  @@index([requestType])
+  @@map("approval_rules")
 }
