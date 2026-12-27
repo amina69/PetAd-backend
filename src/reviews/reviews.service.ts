@@ -149,9 +149,15 @@ export class ReviewsService {
   ) {
     const review = await this.prisma.review.findUnique({
       where: { id: reviewId },
-      select: { id: true, subjectId: true, response: { select: { id: true } } },
+      select: {
+        id: true,
+        visibility: true,
+        subjectId: true,
+        response: { select: { id: true } },
+      },
     });
-    if (!review) throw new NotFoundException('Review not found');
+    if (!review || review.visibility !== 'VISIBLE')
+      throw new NotFoundException('Review not found');
     if (review.subjectId !== responderId) {
       throw new ForbiddenException({
         code: ErrorCode.REVIEW_NOT_ALLOWED,
@@ -189,9 +195,10 @@ export class ReviewsService {
   ) {
     const review = await this.prisma.review.findUnique({
       where: { id: reviewId },
-      select: { id: true, reviewerId: true },
+      select: { id: true, visibility: true, reviewerId: true },
     });
-    if (!review) throw new NotFoundException('Review not found');
+    if (!review || review.visibility !== 'VISIBLE')
+      throw new NotFoundException('Review not found');
     if (review.reviewerId === reporterId) {
       throw new ForbiddenException({
         code: ErrorCode.REVIEW_NOT_ALLOWED,
@@ -219,9 +226,9 @@ export class ReviewsService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        throw new ConflictException({
-          code: ErrorCode.ALREADY_REPORTED,
-          message: 'You have already reported this review',
+        return this.prisma.reviewReport.findUniqueOrThrow({
+          where: { reviewId_reporterId: { reviewId, reporterId } },
+          select: { id: true, reviewId: true, reason: true, createdAt: true },
         });
       }
       throw error;
@@ -241,6 +248,7 @@ export class ReviewsService {
     const limit = query.limit ?? 20;
     const where: Prisma.ReviewWhereInput = {
       subjectId: userId,
+      visibility: 'VISIBLE',
       ...(query.rating ? { rating: query.rating } : {}),
     };
     const orderBy: Prisma.ReviewOrderByWithRelationInput =
@@ -278,7 +286,7 @@ export class ReviewsService {
       this.prisma.review.count({ where }),
       this.prisma.review.groupBy({
         by: ['rating'],
-        where: { subjectId: userId },
+        where: { subjectId: userId, visibility: 'VISIBLE' },
         _count: { _all: true },
       }),
     ]);

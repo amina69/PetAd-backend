@@ -41,12 +41,15 @@ import {
 import { CreateQuoteDto } from './dto/create-quote.dto';
 import {
   mapPayment,
+  mapPaymentRead,
   mapQuote,
   PaymentPageView,
+  PaymentReadView,
   PaymentView,
   PaymentWithRelations,
   QuoteView,
 } from './dto/payment-response.dto';
+import { EscrowStateMachine } from '../escrow/escrow-state-machine';
 
 const QUOTE_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_FEE_RATE_BPS = 250;
@@ -65,6 +68,9 @@ interface PaymentCursor {
 
 @Injectable()
 export class PaymentsService {
+  /** Stateless; every escrow status change goes through it. */
+  private readonly escrowStates = new EscrowStateMachine();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
@@ -465,25 +471,38 @@ export class PaymentsService {
   async getPayment(
     actor: { userId: string; role: string },
     paymentId: string,
-  ): Promise<PaymentView> {
+  ): Promise<PaymentReadView> {
     const payment = await this.loadOwnedPayment(actor, paymentId);
     const detailed = await this.prisma.payment.findUniqueOrThrow({
       where: { id: payment.id },
       include: paymentInclude,
     });
-    return mapPayment(detailed);
+    return mapPaymentRead(detailed);
   }
 
   async listPayments(
-    userId: string,
+    actor: { userId: string; role: string },
     query: ListPaymentsQueryDto,
   ): Promise<PaymentPageView> {
     const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
     const cursor = this.decodeCursor(query.cursor);
+    const from = this.parsePaymentDay(query.from);
+    const to = this.parsePaymentDay(query.to);
+    if (from && to && from > to) {
+      throw new BadRequestException('from must be on or before to');
+    }
 
     const payments = await this.prisma.payment.findMany({
       where: {
-        userId,
+        ...(actor.role === 'ADMIN' ? {} : { userId: actor.userId }),
+        ...(from || to
+          ? {
+              createdAt: {
+                ...(from ? { gte: from } : {}),
+                ...(to ? { lt: new Date(to.getTime() + 86_400_000) } : {}),
+              },
+            }
+          : {}),
         ...(query.status ? { status: query.status } : {}),
         ...(cursor
           ? {
@@ -505,7 +524,7 @@ export class PaymentsService {
       : null;
 
     return {
-      data: page.map((payment) => mapPayment(payment)),
+      data: page.map(mapPaymentRead),
       nextCursor,
     };
   }
@@ -804,20 +823,33 @@ export class PaymentsService {
     if (!escrow) {
       throw new NotFoundException('Linked escrow not found');
     }
+    const payload = {
+      paymentId: payment.id,
+      amountMinor: payment.amountMinor.toString(),
+      currency: payment.currency,
+    };
     if (escrow.status === EscrowStatus.CREATED) {
-      await tx.escrow.update({
-        where: { id: escrow.id },
-        data: {
-          status: EscrowStatus.FUNDED,
-          fundingTxHash: txHash ?? null,
-        },
+      // The state machine applies CREATED → FUNDED only if the escrow is
+      // still CREATED, and records ESCROW_FUNDED with it.
+      await this.escrowStates.transition(tx, {
+        escrowId: escrow.id,
+        from: EscrowStatus.CREATED,
+        to: EscrowStatus.FUNDED,
+        data: { fundingTxHash: txHash ?? null },
+        actorId,
+        txHash,
+        payload,
       });
-    } else if (escrow.status !== EscrowStatus.FUNDED) {
+      return;
+    }
+    if (escrow.status !== EscrowStatus.FUNDED) {
       throw new ConflictException(
         `Escrow is ${escrow.status} and cannot be funded`,
       );
     }
 
+    // A further payment into an escrow that is already funded: no status
+    // change, but the payment is still recorded against it.
     await tx.eventLog.create({
       data: {
         entityType: EventEntityType.ESCROW,
@@ -825,13 +857,26 @@ export class PaymentsService {
         eventType: EventType.ESCROW_FUNDED,
         actorId,
         txHash: txHash ?? null,
-        payload: {
-          paymentId: payment.id,
-          amountMinor: payment.amountMinor.toString(),
-          currency: payment.currency,
-        },
+        payload,
       },
     });
+  }
+
+  private parsePaymentDay(value?: string): Date | undefined {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new BadRequestException(
+        'Dates must be UTC calendar days (YYYY-MM-DD)',
+      );
+    }
+    const day = new Date(value + 'T00:00:00.000Z');
+    if (
+      !Number.isFinite(day.getTime()) ||
+      day.toISOString().slice(0, 10) !== value
+    ) {
+      throw new BadRequestException('Dates must be valid UTC calendar days');
+    }
+    return day;
   }
 
   private encodeCursor(payment: Payment): string {

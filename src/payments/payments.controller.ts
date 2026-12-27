@@ -32,6 +32,7 @@ import { PaymentsService } from './payments.service';
 import { ReceiptsService } from './receipts/receipts.service';
 import {
   PaymentPageView,
+  PaymentReadView,
   PaymentView,
   QuoteView,
 } from './dto/payment-response.dto';
@@ -81,13 +82,13 @@ export class PaymentsController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'List the current user’s payments' })
+  @ApiOperation({ summary: 'List own payments (admins can list all payments)' })
   @ApiResponse({ status: 200, description: 'Cursor-paginated payments' })
   listPayments(
     @CurrentUser() user: CurrentUserPayload,
     @Query() query: ListPaymentsQueryDto,
   ): Promise<PaymentPageView> {
-    return this.paymentsService.listPayments(user.userId, query);
+    return this.paymentsService.listPayments(user, query);
   }
 
   @Get(':id')
@@ -97,7 +98,7 @@ export class PaymentsController {
   getPayment(
     @CurrentUser() user: CurrentUserPayload,
     @Param('id') id: string,
-  ): Promise<PaymentView> {
+  ): Promise<PaymentReadView> {
     return this.paymentsService.getPayment(user, id);
   }
 
