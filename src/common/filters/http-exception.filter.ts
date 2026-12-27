@@ -140,6 +140,15 @@ export class HttpExceptionFilter implements ExceptionFilter {
       if (typeof response === 'object' && response !== null) {
         if (typeof response.code === 'string') code = response.code;
         message = response.message ?? response.error ?? message;
+        // Multer's LIMIT_FILE_SIZE surfaces as "File too large"; map it to the
+        // upload-specific code the frontend uploadRules expects.
+        if (
+          status === HttpStatus.PAYLOAD_TOO_LARGE &&
+          (response.message === 'File too large' ||
+            response.error === 'Payload Too Large')
+        ) {
+          code = 'TOO_LARGE';
+        }
         if (Array.isArray(response.message)) {
           // ValidationPipe details: array of constraint violations.
           details = response.message;
