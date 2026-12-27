@@ -70,6 +70,24 @@ export class RefundPaymentDto {
 }
 
 export class ListPaymentsQueryDto {
+  @ApiPropertyOptional({
+    example: '2026-12-01',
+    description: 'First UTC calendar day, inclusive (YYYY-MM-DD).',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  from?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-31',
+    description: 'Last UTC calendar day, inclusive (YYYY-MM-DD).',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  to?: string;
+
   @ApiPropertyOptional({ enum: PaymentStatus })
   @IsOptional()
   @IsEnum(PaymentStatus)

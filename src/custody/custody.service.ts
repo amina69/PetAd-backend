@@ -231,7 +231,8 @@ export class CustodyService {
       });
 
       if (custody.escrowId) {
-        await this.escrowService.releaseEscrow(custody.escrowId);
+        // An optional deposit nobody paid holds nothing to release.
+        await this.escrowService.settleIfFunded(custody.escrowId, 'RELEASED');
       }
 
       // Update trust score on successful return
@@ -286,7 +287,8 @@ export class CustodyService {
       });
 
       if (custody.escrowId) {
-        await this.escrowService.refundEscrow(custody.escrowId);
+        // An optional deposit nobody paid holds nothing to refund.
+        await this.escrowService.settleIfFunded(custody.escrowId, 'REFUNDED');
       }
 
       // Update trust score on VIOLATION - significant penalty
@@ -368,7 +370,8 @@ export class CustodyService {
 
       // Refund escrow on cancellation
       if (custody.escrowId) {
-        await this.escrowService.refundEscrow(custody.escrowId);
+        // An optional deposit nobody paid holds nothing to refund.
+        await this.escrowService.settleIfFunded(custody.escrowId, 'REFUNDED');
       }
 
       return updatedCustody as CustodyResponseDto;

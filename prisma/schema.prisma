@@ -132,6 +132,7 @@ enum EventType {
   DISPUTE_RESOLVED_AGAINST
   DOCUMENT_VERIFIED
   REVIEW_CREATED
+  REVIEW_MODERATED
   TRUST_SCORE_UPDATED
   USER_SUSPENDED
   USER_REINSTATED
@@ -312,6 +313,7 @@ model Session {
 }
 
 model User {
+  refundDecisions PaymentRefundRequest[]
   id        String   @id @default(uuid())
   email     String   @unique
   // PII columns are nullable so a deleted account can keep its row for
@@ -928,12 +930,19 @@ model TrustScore {
   @@map("trust_scores")
 }
 
+enum ReviewVisibility {
+  VISIBLE
+  HIDDEN
+  DELETED
+}
+
 model Review {
   id String @id @default(uuid())
 
   rating Int
   title  String
   body   String
+  visibility ReviewVisibility @default(VISIBLE)
 
   reviewerId String @map("reviewer_id")
   reviewer   User   @relation("ReviewsWritten", fields: [reviewerId], references: [id])
@@ -954,6 +963,7 @@ model Review {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([subjectId, createdAt])
+  @@index([subjectId, visibility, createdAt])
   @@index([reviewerId])
   @@index([adoptionId])
   @@index([custodyId])
@@ -992,6 +1002,9 @@ model ReviewReport {
 
   createdAt DateTime @default(now()) @map("created_at")
 
+  resolvedAt DateTime? @map("resolved_at")
+
+  @@index([resolvedAt, createdAt])
   @@unique([reviewId, reporterId])
   @@index([reason])
   @@map("review_reports")
@@ -1024,6 +1037,7 @@ model PaymentQuote {
 }
 
 model Payment {
+  refundRequests PaymentRefundRequest[]
   id      String         @id @default(uuid())
   userId  String         @map("user_id")
   user    User           @relation("UserPayments", fields: [userId], references: [id])
@@ -1193,4 +1207,21 @@ model Dispute {
   @@index([assigneeId])
   @@index([createdAt])
   @@map("disputes")
+}
+
+model PaymentRefundRequest {
+  id                  String    @id
+  paymentId           String    @map("payment_id")
+  payment             Payment   @relation(fields: [paymentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reason              String
+  status              String    @default("PENDING")
+  decidedBy           String?   @map("decided_by")
+  decisionMaker       User?     @relation(fields: [decidedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  decisionReason      String?   @map("decision_reason")
+  approvedAmountMinor BigInt?   @map("approved_amount_minor")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  decidedAt           DateTime? @map("decided_at")
+
+  @@index([paymentId, createdAt], map: "payment_refund_requests_payment_idx")
+  @@map("payment_refund_requests")
 }

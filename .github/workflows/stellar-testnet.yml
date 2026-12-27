@@ -1,0 +1,57 @@
+name: Stellar testnet (nightly)
+
+# The StellarGateway contract against the real Stellar testnet
+# (test/stellar). It needs the network, so it is not part of the
+# pull-request CI or of `npm test`, which run the same contract against the
+# in-memory FakeStellarGateway. Accounts are fresh keypairs funded by
+# friendbot: no secret is involved.
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: stellar-testnet
+  cancel-in-progress: false
+
+jobs:
+  testnet:
+    name: Gateway contract on testnet
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run the testnet suite
+        run: npm run test:stellar -- --ci --reporters=default --reporters=github-actions
+
+      - name: Report the failure
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Nightly Stellar testnet suite is failing"
+          body="The nightly \`npm run test:stellar\` run failed on $(date -u +%Y-%m-%d): $RUN_URL"
+          number="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
