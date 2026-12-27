@@ -136,6 +136,8 @@ export const PROCESS_WEBHOOK_JOB_NAME = 'process_webhook';
 export const REVENUE_REPORT_QUEUE_NAME = 'revenue_reports';
 export const GENERATE_REVENUE_REPORT_JOB_NAME = 'generate_revenue_report';
 
+export const ANCHORING_QUEUE_NAME = 'anchoring';
+export const ANCHOR_EVENTS_JOB_NAME = 'anchor_events';
 export function getRedisConnection(configService: ConfigService) {
   const redisUrl = configService.get<string>('REDIS_URL');
   if (!redisUrl) {
