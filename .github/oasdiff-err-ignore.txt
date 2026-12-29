@@ -1,0 +1,8 @@
+# Accepted OpenAPI breaking changes. One line per accepted change: method, path,
+# then the change text that oasdiff prints. Add a new line when a new value is
+# accepted on purpose. Review this file like code.
+#
+# The replay endpoint reports the detected event aggregate type. That enum grows
+# with every new domain aggregate, and clients must treat an unknown value as
+# "no reducer". PR #482 added APPROVAL, so the entry is accepted here.
+POST /api/v1/admin/replay/{aggregateId} added the new `APPROVAL` enum value to the `aggregateType` response property for the response status `200`
