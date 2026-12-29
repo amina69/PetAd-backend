@@ -55,11 +55,29 @@ export class EscrowService {
     });
   }
 
+async verifyNoOpenDispute(escrowId: string): Promise<boolean> {
+    const escrow = await this.prisma.escrow.findUnique({
+      where: { id: escrowId },
+    });
+    if (!escrow) {
+      throw new NotFoundException('Escrow not found');
+    }
+    if (escrow.status === EscrowStatus.DISPUTED) {
+      console.warn(`Escrow ${escrowId} settlement blocked due to open dispute.`);
+      return false;
+    }
+    return true;
+  }
+
   async releaseEscrow(
     escrowId: string,
     txHash?: string,
     options?: { viaDisputeResolution?: boolean },
   ) {
+    const canSettle = await this.verifyNoOpenDispute(escrowId);
+    if (!canSettle) {
+      throw new Error(`Settlement blocked for escrow ${escrowId}: Open dispute exists`);
+    }
     return this.prisma.$transaction(async (tx) => {
       const escrow = await tx.escrow.findUnique({
         where: { id: escrowId },
@@ -273,7 +291,6 @@ export class EscrowService {
       const escrow = await tx.escrow.findUnique({
         where: { id: escrowId },
       });
-
       if (!escrow) {
         throw new NotFoundException('Escrow not found');
       }
