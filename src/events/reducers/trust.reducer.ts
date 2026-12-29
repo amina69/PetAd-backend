@@ -67,6 +67,7 @@ export function trustReducer(
     case EventType.APPROVAL_EXPIRED:
     case EventType.APPROVAL_REASSIGNED:
     case EventType.DOCUMENT_REJECTED:
+    case EventType.DISPUTE_EVIDENCE_ADDED:
     case EventType.REVIEW_CREATED:
     case EventType.REVIEW_MODERATED:
       return state;

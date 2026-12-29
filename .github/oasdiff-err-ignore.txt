@@ -4,5 +4,7 @@
 #
 # The replay endpoint reports the detected event aggregate type. That enum grows
 # with every new domain aggregate, and clients must treat an unknown value as
-# "no reducer". PR #482 added APPROVAL, so the entry is accepted here.
+# "no reducer". PR #482 added APPROVAL and PR #481 added DISPUTE, so both
+# entries are accepted here.
 POST /api/v1/admin/replay/{aggregateId} added the new `APPROVAL` enum value to the `aggregateType` response property for the response status `200`
+POST /api/v1/admin/replay/{aggregateId} added the new `DISPUTE` enum value to the `aggregateType` response property for the response status `200`

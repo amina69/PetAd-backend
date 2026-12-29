@@ -35,6 +35,7 @@ import { ApprovalsModule } from './approvals/approvals.module';
 import { configuration } from './config/configuration';
 import { MetricsModule } from './metrics/metrics.module';
 import { MessagingModule } from './messaging/messaging.module';
+import { DisputesModule } from './disputes/disputes.module';
 
 @Module({
   imports: [
@@ -82,6 +83,7 @@ import { MessagingModule } from './messaging/messaging.module';
     FlagsModule,
     ApprovalsModule,
     MessagingModule,
+    DisputesModule,
   ],
 
   controllers: [AppController],
