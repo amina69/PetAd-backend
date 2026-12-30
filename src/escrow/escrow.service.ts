@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
 import {
@@ -55,7 +55,11 @@ export class EscrowService {
     });
   }
 
-  async releaseEscrow(escrowId: string, txHash?: string) {
+  async releaseEscrow(
+    escrowId: string,
+    txHash?: string,
+    options?: { viaDisputeResolution?: boolean },
+  ) {
     return this.prisma.$transaction(async (tx) => {
       const escrow = await tx.escrow.findUnique({
         where: { id: escrowId },
@@ -260,7 +264,11 @@ export class EscrowService {
       : this.refundEscrow(escrowId, txHash);
   }
 
-  async refundEscrow(escrowId: string, txHash?: string) {
+  async refundEscrow(
+    escrowId: string,
+    txHash?: string,
+    options?: { viaDisputeResolution?: boolean },
+  ) {
     return this.prisma.$transaction(async (tx) => {
       const escrow = await tx.escrow.findUnique({
         where: { id: escrowId },

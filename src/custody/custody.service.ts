@@ -2,7 +2,9 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   Optional,
+  Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
@@ -18,6 +20,8 @@ import { PetStatus } from '../common/enums/pet-status.enum';
 
 @Injectable()
 export class CustodyService {
+  private readonly logger = new Logger(CustodyService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventsService: EventsService,

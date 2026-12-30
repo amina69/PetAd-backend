@@ -256,6 +256,21 @@ export class EventsService {
         return escrowReducer;
       case 'USER':
         return userReducer;
+      case 'APPROVAL':
+        return (state, event) => {
+          switch (String(event.eventType)) {
+            case 'APPROVAL_REQUESTED':
+              return { ...state, status: 'PENDING' };
+            case 'APPROVAL_GRANTED':
+              return { ...state, status: 'GRANTED' };
+            case 'APPROVAL_REJECTED':
+              return { ...state, status: 'REJECTED' };
+            case 'APPROVAL_EXPIRED':
+              return { ...state, status: 'EXPIRED' };
+            default:
+              return state;
+          }
+        };
       default:
         return (state, event) => ({ ...state, ...asObject(event.payload) });
     }

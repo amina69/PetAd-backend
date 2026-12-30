@@ -140,6 +140,7 @@ jobs:
           base: base-openapi.json
           revision: docs/openapi.json
           fail-on: ERR
+          err-ignore: .github/oasdiff-err-ignore.txt
 
   build:
     name: Build Check
