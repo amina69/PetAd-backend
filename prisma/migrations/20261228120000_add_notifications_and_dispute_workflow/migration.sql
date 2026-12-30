@@ -1,10 +1,25 @@
 -- BE-101: persisted in-app notifications.
 -- BE-095 / BE-099: dispute workflow state machine and filtered listing model.
+--
+-- The base "disputes" table and its status/reason enums are created by
+-- 20261223130000_add_dispute_data_model. This migration extends them with the
+-- workflow fields and adds the notifications model.
 
 -- Extend event enums used by the dispute state machine and audit trail.
 ALTER TYPE "EventEntityType" ADD VALUE IF NOT EXISTS 'DISPUTE';
 ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'DISPUTE_ASSIGNED';
 ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'DISPUTE_WITHDRAWN';
+ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'DISPUTE_EVIDENCE_ADDED';
+
+-- Extend the base dispute enums with workflow values.
+ALTER TYPE "DisputeStatus" ADD VALUE IF NOT EXISTS 'WITHDRAWN';
+
+ALTER TYPE "DisputeReason" ADD VALUE IF NOT EXISTS 'NOT_AS_DESCRIBED';
+ALTER TYPE "DisputeReason" ADD VALUE IF NOT EXISTS 'NO_SHOW';
+ALTER TYPE "DisputeReason" ADD VALUE IF NOT EXISTS 'PET_UNWELL';
+ALTER TYPE "DisputeReason" ADD VALUE IF NOT EXISTS 'DAMAGE';
+ALTER TYPE "DisputeReason" ADD VALUE IF NOT EXISTS 'PAYMENT';
+ALTER TYPE "DisputeReason" ADD VALUE IF NOT EXISTS 'FRAUD';
 
 -- CreateEnum
 DO $$
@@ -16,36 +31,6 @@ BEGIN
     'ADOPTION_STATUS',
     'SEARCH_MATCH',
     'SYSTEM'
-  );
-EXCEPTION
-  WHEN duplicate_object THEN NULL;
-END $$;
-
-DO $$
-BEGIN
-  CREATE TYPE "DisputeStatus" AS ENUM (
-    'OPEN',
-    'UNDER_REVIEW',
-    'RESOLVED',
-    'WITHDRAWN'
-  );
-EXCEPTION
-  WHEN duplicate_object THEN NULL;
-END $$;
-
-DO $$
-BEGIN
-  CREATE TYPE "DisputeReason" AS ENUM (
-    'NOT_AS_DESCRIBED',
-    'NO_SHOW',
-    'PET_UNWELL',
-    'PET_CONDITION',
-    'CUSTODY_VIOLATION',
-    'DAMAGE',
-    'PAYMENT_ISSUE',
-    'PAYMENT',
-    'FRAUD',
-    'OTHER'
   );
 EXCEPTION
   WHEN duplicate_object THEN NULL;
@@ -91,27 +76,21 @@ CREATE TABLE IF NOT EXISTS "notifications" (
   CONSTRAINT "notifications_pkey" PRIMARY KEY ("id")
 );
 
--- CreateTable
-CREATE TABLE IF NOT EXISTS "disputes" (
-  "id" TEXT NOT NULL,
-  "status" "DisputeStatus" NOT NULL DEFAULT 'OPEN',
-  "reason" "DisputeReason" NOT NULL,
-  "entity_type" "DisputeEntityType" NOT NULL,
-  "entity_id" TEXT NOT NULL,
-  "description" TEXT,
-  "raised_by_id" TEXT NOT NULL,
-  "respondent_id" TEXT,
-  "assignee_id" TEXT,
-  "outcome" "DisputeOutcome",
-  "resolution_note" TEXT,
-  "resolved_by_id" TEXT,
-  "resolved_at" TIMESTAMP(3),
-  "withdrawn_at" TIMESTAMP(3),
-  "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updated_at" TIMESTAMP(3) NOT NULL,
+-- Extend the existing disputes table with workflow columns.
+ALTER TABLE "disputes"
+  ADD COLUMN IF NOT EXISTS "entity_type" "DisputeEntityType",
+  ADD COLUMN IF NOT EXISTS "entity_id" TEXT,
+  ADD COLUMN IF NOT EXISTS "raised_by_id" TEXT,
+  ADD COLUMN IF NOT EXISTS "respondent_id" TEXT,
+  ADD COLUMN IF NOT EXISTS "assignee_id" TEXT,
+  ADD COLUMN IF NOT EXISTS "outcome" "DisputeOutcome",
+  ADD COLUMN IF NOT EXISTS "resolution_note" TEXT,
+  ADD COLUMN IF NOT EXISTS "withdrawn_at" TIMESTAMP(3);
 
-  CONSTRAINT "disputes_pkey" PRIMARY KEY ("id")
-);
+-- Backfill the workflow filer from the legacy filer column for existing rows.
+UPDATE "disputes"
+  SET "raised_by_id" = "filed_by_id"
+  WHERE "raised_by_id" IS NULL;
 
 -- CreateIndex
 -- Unread-count and cursor queries are served by this composite index.
@@ -132,27 +111,42 @@ CREATE INDEX IF NOT EXISTS "disputes_assignee_id_idx" ON "disputes"("assignee_id
 CREATE INDEX IF NOT EXISTS "disputes_created_at_idx" ON "disputes"("created_at");
 
 -- AddForeignKey
-ALTER TABLE "notifications"
-  ADD CONSTRAINT "notifications_user_id_fkey"
-  FOREIGN KEY ("user_id") REFERENCES "users"("id")
-  ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$
+BEGIN
+  ALTER TABLE "notifications"
+    ADD CONSTRAINT "notifications_user_id_fkey"
+    FOREIGN KEY ("user_id") REFERENCES "users"("id")
+    ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "disputes"
-  ADD CONSTRAINT "disputes_raised_by_id_fkey"
-  FOREIGN KEY ("raised_by_id") REFERENCES "users"("id")
-  ON DELETE RESTRICT ON UPDATE CASCADE;
+DO $$
+BEGIN
+  ALTER TABLE "disputes"
+    ADD CONSTRAINT "disputes_raised_by_id_fkey"
+    FOREIGN KEY ("raised_by_id") REFERENCES "users"("id")
+    ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "disputes"
-  ADD CONSTRAINT "disputes_respondent_id_fkey"
-  FOREIGN KEY ("respondent_id") REFERENCES "users"("id")
-  ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$
+BEGIN
+  ALTER TABLE "disputes"
+    ADD CONSTRAINT "disputes_respondent_id_fkey"
+    FOREIGN KEY ("respondent_id") REFERENCES "users"("id")
+    ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "disputes"
-  ADD CONSTRAINT "disputes_assignee_id_fkey"
-  FOREIGN KEY ("assignee_id") REFERENCES "users"("id")
-  ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE "disputes"
-  ADD CONSTRAINT "disputes_resolved_by_id_fkey"
-  FOREIGN KEY ("resolved_by_id") REFERENCES "users"("id")
-  ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$
+BEGIN
+  ALTER TABLE "disputes"
+    ADD CONSTRAINT "disputes_assignee_id_fkey"
+    FOREIGN KEY ("assignee_id") REFERENCES "users"("id")
+    ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
