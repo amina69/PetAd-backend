@@ -18,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { safePathSegment } from '../common/pipes';
 import { EventsService } from '../events/events.service';
+import * as crypto from 'crypto';
 import { UploadService } from './upload.service';
 import { UploadKind } from './validators/upload-rules';
 
@@ -76,6 +77,59 @@ export class DocumentsService {
     }
 
     return document;
+  }
+
+async verifyIntegrity(documentId: string, actorId: string) {
+    const document = await this.prisma.document.findUnique({
+      where: { id: documentId },
+      include: { adoption: true },
+    });
+
+    if (!document) {
+      throw new NotFoundException('Document not found');
+    }
+
+    let currentHash = '';
+    try {
+      const response = await fetch(document.fileUrl);
+      if (!response.ok || !response.body) {
+        throw new Error(`Failed to fetch document file from storage: ${response.statusText}`);
+      }
+      const hashStream = crypto.createHash('sha256');
+      const nodeStream = require('stream').Readable.fromWeb(response.body as any);
+      await new Promise((resolve, reject) => {
+        nodeStream.pipe(hashStream);
+        nodeStream.on('error', reject);
+        hashStream.on('finish', resolve);
+      });
+      currentHash = hashStream.digest('hex');
+    } catch (err) {
+      throw new BadRequestException('Could not retrieve stored file to verify integrity');
+    }
+
+    const storedHash = document.sha256;
+    const match = storedHash ? currentHash === storedHash : false;
+
+    await this.eventsService.logEvent({
+      entityType: 'ADOPTION' as any,
+      entityId: document.adoptionId,
+      eventType: EventType.DOCUMENT_VERIFIED,
+      actorId,
+      payload: {
+        documentId: document.id,
+        storedHash,
+        currentHash,
+        match,
+      },
+    });
+
+    return {
+      documentId: document.id,
+      storedHash,
+      currentHash,
+      match,
+      status: match ? 'MATCH' : 'MISMATCH',
+    };
   }
 
   async verifyDocument(documentId: string, adminId: string) {
@@ -159,8 +213,7 @@ export class DocumentsService {
 
     return updated;
   }
-
-  /**
+/**
    * Uploads adoption documents. All files are content-validated before any
    * asset is stored, and every document remains linked to its adoption.
    */
@@ -203,12 +256,16 @@ export class DocumentsService {
       publicId: string;
       mimeType: string;
       size: number;
-      sha256: string;
+sha256: string;
       kind: DocumentKind;
     }[] = [];
 
-    const folder = `documents/adoptions/${safePathSegment(adoptionId)}`;
+const folder = `documents/adoptions/${safePathSegment(adoptionId)}`;
     for (const file of validated) {
+      assertSupportedDocument(file);
+      const hashStream = crypto.createHash('sha256');
+      hashStream.update(file.buffer);
+      const sha256 = hashStream.digest('hex');
       const result = await this.cloudinary.uploadDocument(file.buffer, folder);
       uploadedResults.push({
         fileName: file.fileName,
@@ -216,6 +273,7 @@ export class DocumentsService {
         publicId: result.public_id,
         mimeType: file.mimeType,
         size: file.size,
+sha256,
         sha256: file.sha256,
         kind: (Object.values(DocumentKind) as string[]).includes(kind)
           ? (kind as DocumentKind)
@@ -223,7 +281,7 @@ export class DocumentsService {
       });
     }
 
-    const createdDocuments = await this.prisma.$transaction(async (tx) => {
+const createdDocuments = await this.prisma.$transaction(async (tx) => {
       const docs: Awaited<ReturnType<typeof tx.document.create>>[] = [];
       for (const docData of uploadedResults) {
         const newDoc = await tx.document.create({
@@ -241,6 +299,21 @@ export class DocumentsService {
       }
       return docs;
     });
+
+    for (const doc of createdDocuments) {
+      await this.eventsService.logEvent({
+        entityType: EventEntityType.DOCUMENT,
+        entityId: doc.id,
+        eventType: EventType.DOCUMENT_UPLOADED,
+        actorId: userId,
+        payload: {
+          documentId: doc.id,
+          fileName: doc.fileName,
+          sha256: doc.sha256,
+          adoptionId,
+        },
+      });
+    }
 
     return {
       message: 'Documents uploaded successfully',
