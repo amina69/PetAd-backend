@@ -21,6 +21,9 @@ import { AdoptionStateMachine } from './services/adoption-state-machine.service'
 import { EventLedgerService } from '../event-ledger/event-ledger.service';
 import { PetAvailabilityService } from '../pets/services/pet-availability.service';
 import { PetStatus } from '../common/enums/pet-status.enum';
+import { EscrowService } from '../escrow/escrow.service';
+
+
 
 /** Maps an AdoptionStatus to its corresponding EventType, if one exists. */
 const ADOPTION_STATUS_EVENT_MAP: Partial<Record<AdoptionStatus, EventType>> = {
@@ -30,7 +33,6 @@ const ADOPTION_STATUS_EVENT_MAP: Partial<Record<AdoptionStatus, EventType>> = {
   [AdoptionStatus.CANCELLED]: EventType.ADOPTION_CANCELLED,
   [AdoptionStatus.COMPLETED]: EventType.ADOPTION_COMPLETED,
 };
-
 @Injectable()
 export class AdoptionService {
   private readonly logger = new Logger(AdoptionService.name);
@@ -44,6 +46,8 @@ export class AdoptionService {
     private readonly eventLedgerService?: EventLedgerService,
     @Optional()
     private readonly notificationQueueService?: NotificationQueueService,
+    @Optional()
+    private readonly escrowService?: EscrowService,
   ) {}
 
   /**
@@ -208,6 +212,20 @@ export class AdoptionService {
     this.logger.log(
       `Adoption ${adoptionId} status updated from ${existing.status} to ${dto.status} by actor ${actorId}`,
     );
+
+    if (dto.status === AdoptionStatus.COMPLETED && this.escrowService) {
+      const adoptionRecord = await this.prisma.adoption.findUnique({
+        where: { id: adoptionId },
+        include: { escrow: true },
+      });
+      if (adoptionRecord?.escrow?.id) {
+        try {
+          await this.escrowService.releaseEscrow(adoptionRecord.escrow.id);
+        } catch (err) {
+          this.logger.error(`Automated escrow settlement failed for adoption ${adoptionId}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    }
 
     // Log event for this transition
     const eventType = ADOPTION_STATUS_EVENT_MAP[dto.status];
