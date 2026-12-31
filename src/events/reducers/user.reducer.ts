@@ -42,6 +42,8 @@ export function userReducer(
     case EventType.ADOPTION_ESCROW_CREATED:
     case EventType.ADOPTION_ESCROW_FUNDED:
     case EventType.DISPUTE_OPENED:
+    case EventType.DISPUTE_ASSIGNED:
+    case EventType.DISPUTE_WITHDRAWN:
     case EventType.DISPUTE_RESOLVED:
     case EventType.PET_REGISTERED:
     case EventType.PET_LISTED:
@@ -63,6 +65,8 @@ export function userReducer(
     case EventType.USER_SUSPENDED:
     case EventType.USER_REINSTATED:
     case EventType.DISPUTE_OPENED:
+    case EventType.DISPUTE_ASSIGNED:
+    case EventType.DISPUTE_WITHDRAWN:
     case EventType.DISPUTE_RESOLVED_IN_FAVOUR:
     case EventType.DISPUTE_RESOLVED_AGAINST:
     case EventType.DOCUMENT_VERIFIED:
